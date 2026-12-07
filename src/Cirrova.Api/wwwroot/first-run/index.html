@@ -66,6 +66,11 @@
                             <input type="number" class="form-control" id="db-port" min="1" max="65535" required />
                         </div>
                     </div>
+                    <div id="db-host-hint" class="alert alert-warning small py-2 mb-3 d-none" role="status">
+                        Cirrova is running in a container, so <code>localhost</code> and <code>127.0.0.1</code> mean
+                        the Cirrova container itself, not your machine. Use <code>db</code> for the bundled Docker
+                        Compose database, or <code>host.docker.internal</code> for a PostgreSQL server on the Docker host.
+                    </div>
                     <div class="mb-3">
                         <label for="db-name" class="form-label">Database name</label>
                         <input type="text" class="form-control" id="db-name" maxlength="63" required spellcheck="false" />

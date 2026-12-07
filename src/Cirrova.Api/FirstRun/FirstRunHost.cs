@@ -77,7 +77,11 @@ internal static class FirstRunHost
 
     private static void PrintBanner(WebApplication app, FirstRunState state)
     {
-        var urls = string.Join(", ", app.Urls.Select(u => u.TrimEnd('/') + "/first-run/"));
+        // Kestrel reports wildcard bindings (http://[::]:8467, http://+:8467); show a browsable address.
+        var urls = string.Join(", ", app.Urls
+            .Select(u => System.Text.RegularExpressions.Regex.Replace(u, @"//(\[::\]|0\.0\.0\.0|\+|\*)(?=[:/]|$)", "//localhost"))
+            .Select(u => u.TrimEnd('/') + "/first-run/")
+            .Distinct());
         var lines = new List<string>
         {
             "Cirrova has no database configured and is running first-run setup.",

@@ -10,6 +10,7 @@
     let tokenSource = 'console';
     let testedDatabase = null; // JSON of the values that last passed the test
     let lastCheck = null;
+    let inContainer = false;    // from /status: Cirrova runs in a container (Docker etc.)
 
     // ---- helpers -------------------------------------------------------------------------
 
@@ -75,6 +76,14 @@
         }));
     }
 
+    // Back buttons go to the previous step; what was entered there is kept.
+    document.querySelectorAll('[data-back]').forEach(button =>
+        button.addEventListener('click', () => {
+            const current = button.closest('.first-run-step').dataset.step;
+            const index = steps.indexOf(current);
+            if (index > 0) show(steps[index - 1]);
+        }));
+
     // ---- step 1: setup code ----------------------------------------------------------------
 
     document.querySelector('[data-step="code"]').addEventListener('submit', async e => {
@@ -104,11 +113,27 @@
         };
     }
 
+    // In a container, localhost is the Cirrova container itself, never the database's.
+    function isLoopback(host) {
+        const h = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+        return h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '::1' || h === '0.0.0.0';
+    }
+
+    const loopbackHint =
+        'Cirrova is running in a container, where this address means the Cirrova container itself. ' +
+        'Use the database\'s service or host name instead: "db" for the bundled Docker Compose database, ' +
+        'or "host.docker.internal" for a PostgreSQL server on the Docker host.';
+
+    function updateHostHint() {
+        $('db-host-hint').classList.toggle('d-none', !(inContainer && isLoopback($('db-host').value)));
+    }
+
     // Any edit means the connection has to be tested again.
     document.querySelectorAll('[data-step="database"] input, [data-step="database"] select').forEach(el =>
         el.addEventListener('input', () => {
             if (testedDatabase !== JSON.stringify(databaseValues())) $('db-next').disabled = true;
         }));
+    $('db-host').addEventListener('input', updateHostHint);
 
     $('db-test').addEventListener('click', async () => {
         clearError();
@@ -132,7 +157,9 @@
                 result(el, 'info', [`The server is reachable. Database "${values.database}" does not exist yet and will be created when you finish.`]);
                 c.success = true;
             } else {
-                result(el, 'danger', [c.error || 'The connection test failed.']);
+                const lines = [c.error || 'The connection test failed.'];
+                if (inContainer && isLoopback(values.host)) lines.push(loopbackHint);
+                result(el, 'danger', lines);
             }
 
             testedDatabase = c.success ? JSON.stringify(values) : null;
@@ -286,6 +313,7 @@
             }
             const status = await response.json();
             tokenSource = status.tokenSource;
+            inContainer = status.inContainer === true;
             if (tokenSource === 'configuration') {
                 $('fr-token').type = 'password';
                 $('fr-token-help').innerHTML = 'The value of <code>Cirrova:Setup:Token</code> in this install\'s configuration.';
@@ -297,6 +325,7 @@
             $('db-user').value = d.username;
             const ssl = [...$('db-ssl').options].find(o => o.value.toLowerCase() === String(d.sslMode).toLowerCase());
             if (ssl) $('db-ssl').value = ssl.value;
+            updateHostHint();
         } catch {
             showError('Could not reach the server. Reload the page to try again.');
         }

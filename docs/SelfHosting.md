@@ -19,10 +19,21 @@ docker compose up -d --build
 docker compose logs cirrova
 ```
 
-The log shows a **setup code**. Open `http://localhost:8080` and the first-run wizard opens:
+The log shows a **setup code**. Open `http://localhost:8467` and the first-run wizard opens:
 
 1. **Setup code.** Enter the code from the log.
-2. **Database.** The Compose defaults are filled in; enter the `POSTGRES_PASSWORD` and test the connection.
+2. **Database.** The values for the bundled database are filled in: keep them and enter only the password from `.env`.
+
+   | Field | Value |
+   |---|---|
+   | Host | `db` |
+   | Port | `5432` |
+   | Database name | `cirrova` |
+   | User | `cirrova` |
+   | Password | `POSTGRES_PASSWORD` from `.env` |
+   | TLS | Disable |
+
+   > **Don't use `localhost` or `127.0.0.1` as the host.** Inside the container they mean the Cirrova container itself, so the connection is refused. Use the Compose service name, `db`. For a PostgreSQL server installed on the Docker host instead, use `host.docker.internal` (on Linux, add `extra_hosts: ["host.docker.internal:host-gateway"]` to the `cirrova` service) and make sure that server accepts connections from the Docker network.
 3. **Address and email.** The public address of the install (see the [production checklist](#production-checklist)), and optionally an SMTP server.
 4. **Finish.** Cirrova saves the settings, creates its tables and starts.
 
@@ -33,7 +44,7 @@ You then create the organisation and its owner account on **Set up Cirrova**. Th
 Cirrova starts in setup mode whenever it has no database connection string (and no Key Vault). In setup mode it serves only the wizard, on the normal port; every other page redirects there and `/health/ready` reports `Unhealthy`.
 
 - **Setup code.** Printed to the console at start-up. Set `Cirrova__Setup__Token` to use a value of your own instead (useful when you cannot read the console). The code guards the wizard and, afterwards, the organisation and owner sign-up.
-- **Database.** Any PostgreSQL 14 or later. The user must own the database or be allowed to create tables in its `public` schema. The wizard can create the database if the user has the `CREATEDB` privilege. If the TimescaleDB extension is available, Cirrova enables it.
+- **Database.** Any PostgreSQL 14 or later. The host is resolved from where Cirrova runs: in a container, give the database's service or host name (`db` in the bundled Compose file, `host.docker.internal` for the Docker host), never `localhost`. The user must own the database or be allowed to create tables in its `public` schema. The wizard can create the database if the user has the `CREATEDB` privilege. If the TimescaleDB extension is available, Cirrova enables it.
 - **What is saved.** The connection string, the public address, the SMTP settings and a generated session-signing key (when `Jwt__SigningKey` is not set) go to the **settings file**, `/app/data/cirrova.json` (`data/cirrova.json` under the app folder outside Docker; set `CIRROVA_SETTINGS_FILE` to move it). It holds secrets, so it is written readable by the app's user only. Edit it, or set the same keys as environment variables, to change a value later: environment variables override it.
 - **Database tables.** Created by the app's migrations when the full app starts, and brought up to date on every later start (see [Upgrading](#upgrading)).
 
@@ -60,7 +71,7 @@ When several instances start at once, set `Cirrova__Database__MigrateOnStartup=f
 
 ## Running without Docker
 
-Install the [.NET 10 runtime](https://dotnet.microsoft.com/download) (ASP.NET Core), publish with `dotnet publish src/Cirrova.Api -c Release -o out`, and run `dotnet out/Cirrova.Api.dll`. It starts in [first-run setup](#first-run-setup) and saves its settings to `out/data/cirrova.json`; the app's user must be able to write there. Alternatively set the configuration below as environment variables. Kestrel listens on the URLs in `ASPNETCORE_URLS` (for example `http://localhost:8080`).
+Install the [.NET 10 runtime](https://dotnet.microsoft.com/download) (ASP.NET Core), publish with `dotnet publish src/Cirrova.Api -c Release -o out`, and run `dotnet out/Cirrova.Api.dll`. It starts in [first-run setup](#first-run-setup) and saves its settings to `out/data/cirrova.json`; the app's user must be able to write there. Alternatively set the configuration below as environment variables. Kestrel listens on the URLs in `ASPNETCORE_URLS` (for example `http://localhost:8467`).
 
 ## Configuration
 

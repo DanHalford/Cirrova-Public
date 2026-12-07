@@ -4,8 +4,10 @@
 #   docker compose up -d --build
 #   docker compose logs cirrova   # shows the first-run setup code
 #
-# Cirrova listens on http://localhost:8080 and starts in first-run setup: the wizard asks for
+# Cirrova listens on http://localhost:8467 and starts in first-run setup: the wizard asks for
 # the database password (POSTGRES_PASSWORD) and saves its settings to the cirrova-data volume.
+# Keep the wizard's database host as "db" (this file's service name) and user "cirrova":
+# inside the container, localhost / 127.0.0.1 is the Cirrova container, not the database.
 # Put Cirrova behind a TLS-terminating reverse proxy for anything other than a local trial
 # (see docs/SelfHosting.md).
 
@@ -55,7 +57,7 @@ services:
       # Cirrova__Oidc__ClientId: cirrova
       # Cirrova__Oidc__ClientSecret: ${OIDC_CLIENT_SECRET}
     ports:
-      - "8080:8080"
+      - "8467:8467"
     volumes:
       - cirrova-data:/app/data
 

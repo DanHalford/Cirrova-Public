@@ -38,6 +38,8 @@ internal static class FirstRunEndpoints
             return Results.Ok(new
             {
                 tokenSource = state.TokenFromConfiguration ? "configuration" : "console",
+                // Set by the .NET container images; the wizard warns that localhost is this container.
+                inContainer = string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase),
                 database = new
                 {
                     host     = defaults["Host"] ?? "localhost",

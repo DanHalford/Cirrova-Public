@@ -33,7 +33,7 @@ VOLUME /app/data
 # Run as the image's unprivileged "app" user.
 USER $APP_UID
 
-ENV ASPNETCORE_HTTP_PORTS=8080
-EXPOSE 8080
+ENV ASPNETCORE_HTTP_PORTS=8467
+EXPOSE 8467
 
 ENTRYPOINT ["dotnet", "Cirrova.Api.dll"]
