@@ -1,0 +1,15 @@
+# Only src/ and Directory.Build.props are needed to build the image.
+.git
+.github
+.vs
+.vscode
+.idea
+**/bin
+**/obj
+**/node_modules
+**/appsettings.Development.json
+**/*.user
+.env
+docs
+tests
+*.md

@@ -15,21 +15,20 @@ Cirrova is a self-hosted cost management and optimisation platform for Microsoft
 - **Public API** — API-key-authenticated REST API.
 - **Security** — local accounts with TOTP and passkeys, plus single sign-on through any OpenID Connect provider.
 
-## Project status
+## Getting started
 
-> **Work in progress.** This repository is being converted from the former commercial Cirrova SaaS into a self-hosted open-source build. The application now runs on PostgreSQL alone (TimescaleDB optional), but packaging and setup docs are still to come, so it is not yet ready to deploy.
+```shell
+cp .env.example .env    # set POSTGRES_PASSWORD and JWT_SIGNING_KEY
+docker compose up -d --build
+```
 
-Planned changes:
+Then open http://localhost:8080 and create your organisation. See [docs/SelfHosting.md](docs/SelfHosting.md) for production setup and every configuration option, and [docs/AzureAccess.md](docs/AzureAccess.md) for the Azure permissions Cirrova needs.
 
-| Area | Change |
-| --- | --- |
-| Licensing | All plan, trial and licence enforcement removed — every feature is available |
-| Organisation model | A single organisation per install, monitoring any number of Azure tenants |
-| Database | PostgreSQL instead of Azure SQL |
-| Metrics and logs | TimescaleDB (in the same PostgreSQL database) instead of Azure Data Explorer |
-| Single sign-on | Generic OpenID Connect instead of multi-tenant Microsoft Entra ID |
-| Azure-only services | Key Vault, Blob Storage and Microsoft Graph mail become optional; local storage and SMTP become the defaults |
-| Packaging | Docker image and Docker Compose deployment |
+Cirrova needs only PostgreSQL. TimescaleDB is recommended for metrics and logs; Key Vault, Blob Storage and Microsoft Graph mail are optional.
+
+## About this project
+
+Cirrova began as a commercial SaaS. This open-source build is self-hosted: one organisation per install, monitoring any number of Azure tenants, with every feature available and no licence enforcement.
 
 ## Building from source
 
@@ -44,6 +43,12 @@ For local development, copy `src/Cirrova.Api/appsettings.Development.example.jso
 
 To set up single sign-on, see [docs/SingleSignOn.md](docs/SingleSignOn.md).
 
+| Document | Contents |
+| --- | --- |
+| [docs/SelfHosting.md](docs/SelfHosting.md) | Docker Compose, production checklist, configuration reference |
+| [docs/AzureAccess.md](docs/AzureAccess.md) | Roles and identities Cirrova needs in Azure |
+| [docs/SingleSignOn.md](docs/SingleSignOn.md) | OpenID Connect single sign-on |
+
 ## Repository layout
 
 | Path | Contents |
@@ -51,7 +56,7 @@ To set up single sign-on, see [docs/SingleSignOn.md](docs/SingleSignOn.md).
 | `src/Cirrova.Api` | ASP.NET Core application: Razor Pages UI, REST API, background services |
 | `src/Cirrova.Core` | Domain models, enums and interfaces |
 | `src/Cirrova.Infrastructure` | Data access (EF Core), Azure collection, enrichers, alerting, reporting |
-| `tests/` | xUnit test projects |
+| `tests/` | xUnit unit tests, and Testcontainers integration tests against PostgreSQL + TimescaleDB |
 | `docs/` | Documentation |
 
 ## Contributing

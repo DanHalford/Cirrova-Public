@@ -10,13 +10,20 @@ Thanks for your interest in improving Cirrova. Bug reports, feature requests and
 
 ## Development setup
 
-1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
-2. Copy `src/Cirrova.Api/appsettings.Development.example.json` to `src/Cirrova.Api/appsettings.Development.json` and fill in local values.
-3. Build and test:
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker.
+2. Start a local database: `docker compose up -d db` (set `POSTGRES_PASSWORD=cirrova` in `.env` to match the example settings).
+3. Copy `src/Cirrova.Api/appsettings.Development.example.json` to `src/Cirrova.Api/appsettings.Development.json` and fill in local values.
+4. Build and test:
 
    ```shell
    dotnet build Cirrova.slnx
    dotnet test Cirrova.slnx
+   ```
+
+   The tests in `tests/Cirrova.IntegrationTests` start a PostgreSQL + TimescaleDB container with Testcontainers. They are skipped unless `CIRROVA_INTEGRATION_TESTS=1` is set (CI always sets it):
+
+   ```shell
+   CIRROVA_INTEGRATION_TESTS=1 dotnet test Cirrova.slnx
    ```
 
 ## Pull requests

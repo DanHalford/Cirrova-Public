@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Cirrova.Api.Auth;
+using Cirrova.Api.Extensions;
 using Cirrova.Api.Mapping;
 using Cirrova.Api.Models.Requests;
 using Cirrova.Api.Models.Responses;
@@ -17,16 +18,43 @@ namespace Cirrova.Api.Endpoints;
 
 public static class AuthEndpoints
 {
+    /// <summary>Optional secret required by first-run setup (<c>POST /api/auth/register</c>).</summary>
+    internal const string SetupTokenKey = "Cirrova:Setup:Token";
+
+    private static bool SetupTokenMatches(string expected, string? supplied) =>
+        supplied is not null &&
+        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Text.Encoding.UTF8.GetBytes(expected.Trim()),
+            System.Text.Encoding.UTF8.GetBytes(supplied.Trim()));
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/auth")
             .WithTags("Auth");
 
+        // GET /api/auth/setup
+        // Whether first-run setup is still needed (no organisation yet), and whether it needs the
+        // Cirrova:Setup:Token. Reveals nothing else.
+        group.MapGet("/setup", async (
+            IOrganisationRepository orgRepo,
+            IConfiguration configuration,
+            CancellationToken ct) => Results.Ok(new
+            {
+                required      = !await orgRepo.AnyExistsAsync(ct),
+                tokenRequired = !string.IsNullOrWhiteSpace(configuration[SetupTokenKey]),
+            }))
+        .WithName("GetSetupStatus")
+        .WithSummary("Whether first-run setup is still needed")
+        .AllowAnonymous();
+
         // POST /api/auth/register
         // First-run setup — creates the install's single organisation and its owner account.
-        // Returns 409 once the organisation exists, so it can only ever be used once.
+        // Returns 409 once the organisation exists, so it can only ever be used once. When
+        // Cirrova:Setup:Token is configured the request must carry it, so nobody else can claim
+        // a newly exposed install first.
         group.MapPost("/register", async (
             RegisterRequest body,
+            IConfiguration configuration,
             IUserRepository userRepo,
             IOrganisationRepository orgRepo,
             IPasswordHasher hasher,
@@ -42,6 +70,10 @@ public static class AuthEndpoints
 
             if (body.Password.Length < 12)
                 return Results.BadRequest(new { error = "Password must be at least 12 characters." });
+
+            var setupToken = configuration[SetupTokenKey];
+            if (!string.IsNullOrWhiteSpace(setupToken) && !SetupTokenMatches(setupToken, body.SetupToken))
+                return Results.Json(new { error = "The setup token is missing or incorrect." }, statusCode: StatusCodes.Status403Forbidden);
 
             if (await orgRepo.AnyExistsAsync(ct))
                 return Results.Conflict(new { error = "An organisation already exists. Registration is disabled." });
@@ -82,7 +114,9 @@ public static class AuthEndpoints
             return Results.Ok(tokenResult.ToAuthResponse(user, org, isOwner: true));
         })
         .WithName("Register")
-        .WithSummary("Bootstrap — create the first organisation and owner account");
+        .WithSummary("Bootstrap — create the first organisation and owner account")
+        .AllowAnonymous()
+        .RequireRateLimiting(RateLimitingExtensions.AnonymousAuthPolicy);
 
         // POST /api/auth/identify
         // Returns which authentication methods are available for the given email.

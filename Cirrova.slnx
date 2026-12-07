@@ -7,5 +7,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Cirrova.Core.Tests/Cirrova.Core.Tests.csproj" />
     <Project Path="tests/Cirrova.Infrastructure.Tests/Cirrova.Infrastructure.Tests.csproj" />
+    <Project Path="tests/Cirrova.IntegrationTests/Cirrova.IntegrationTests.csproj" />
   </Folder>
 </Solution>

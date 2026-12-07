@@ -81,6 +81,10 @@ builder.Services.AddCirrovaInfrastructure(builder.Configuration);
 Cirrova.Infrastructure.Email.EmailTemplateRenderer.AssetBaseUrl =
     builder.Configuration["Cirrova:Platform:AppUrl"]?.TrimEnd('/') ?? string.Empty;
 
+// Health probes: /health/live (process is up) and /health/ready (database reachable).
+builder.Services.AddHealthChecks()
+    .AddCheck<Cirrova.Api.Health.DatabaseHealthCheck>("database", tags: ["ready"]);
+
 // Authentication + authorisation (JWT bearer + API key scheme)
 builder.Services.AddCirrovaAuth(builder.Configuration);
 
@@ -177,8 +181,8 @@ builder.Services.AddOpenApi("v1", options =>
 
 var app = builder.Build();
 
-// Validate that critical secrets loaded from Key Vault are present.
-// If any are missing, Key Vault authentication likely failed silently.
+// Check that the settings the app cannot run without are present (from appsettings,
+// environment variables or Key Vault).
 var criticalKeys = new[] { "Jwt:SigningKey", "ConnectionStrings:CirrovaDb" };
 var missingKeys  = criticalKeys.Where(k => string.IsNullOrWhiteSpace(app.Configuration[k])).ToList();
 if (missingKeys.Count > 0)
@@ -188,16 +192,19 @@ else
     app.Logger.LogInformation("Startup configuration validation passed. All critical keys present.");
 
 
-// Auto-apply pending EF migrations on startup (dev convenience; remove for production deploy)
-if (app.Environment.IsDevelopment())
+// Apply pending EF migrations on startup. On by default so a new install or an upgraded image
+// is ready to use; set Cirrova:Database:MigrateOnStartup=false to apply them separately (for
+// example with a migration bundle or SQL script) when several instances start at once.
+if (app.Configuration.GetValue("Cirrova:Database:MigrateOnStartup", true))
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<CirrovaDbContext>();
+    app.Logger.LogInformation("Applying database migrations");
     await db.Database.MigrateAsync();
 }
 
-// Load the Microsoft tag-support reference list. Runs in every environment (migrations are
-// applied by script in production), is idempotent, and never overwrites admin overrides.
+// Load the Microsoft tag-support reference list. Runs in every environment, is idempotent,
+// and never overwrites admin overrides.
 try
 {
     using var seedScope = app.Services.CreateScope();
@@ -209,6 +216,17 @@ catch (Exception ex)
     // Most likely the ResourceTypeTagSupport table does not exist yet (migration not applied).
     app.Logger.LogWarning(ex, "Tag support reference list could not be seeded; tag policy reports will treat every type as taggable until it is.");
 }
+
+// Health probes for container orchestrators and load balancers. Anonymous; the response is the
+// overall status only ("Healthy" / "Unhealthy"), never check details.
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false,
+}).AllowAnonymous().DisableRateLimiting();
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+}).AllowAnonymous().DisableRateLimiting();
 
 // Public API spec + Scalar UI — always available (unauthenticated, spec is public by design)
 app.MapOpenApi("/api/public/v1/openapi.json")

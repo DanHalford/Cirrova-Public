@@ -159,6 +159,12 @@
     // Already logged in? Go home.
     if (isAuthenticated()) window.location.href = '/';
 
+    // Fresh install with no organisation yet? Go to first-run setup.
+    fetch('/api/auth/setup')
+        .then(r => r.ok ? r.json() : null)
+        .then(s => { if (s?.required) window.location.replace('/setup'); })
+        .catch(() => {});
+
     // SSO error params
     (function () {
         const ssoErrors = {
