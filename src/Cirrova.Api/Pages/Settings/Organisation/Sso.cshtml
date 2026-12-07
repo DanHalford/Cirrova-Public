@@ -1,0 +1,371 @@
+@page "/org-settings/sso"
+@{
+    ViewData["Title"] = "Organisation — Single sign-on";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Single sign-on</h1>
+            <div class="text-muted">Allow members to sign in using their Microsoft Entra ID credentials</div>
+        </div>
+
+        <div class="row g-4">
+
+            <!-- Configuration card -->
+            <div class="col-12 col-lg-7">
+                <div class="card">
+                    <div class="card-header fw-semibold">Entra ID</div>
+                    <div class="card-body">
+
+                        <div id="sso-error" class="alert alert-danger d-none mb-3"></div>
+
+                        <!-- Loading -->
+                        <div id="sso-loading" class="py-2">
+                            <div class="spinner-border spinner-border-sm text-muted"></div>
+                        </div>
+
+                        <!-- Configured state -->
+                        <div id="sso-configured" class="d-none">
+                            <div class="mb-3">
+                                <span class="badge bg-success-subtle text-success-emphasis">
+                                    <i class="bi bi-check-circle-fill me-1"></i>Active
+                                </span>
+                            </div>
+                            <dl class="row mb-3" style="font-size:0.875rem;">
+                                <dt class="col-sm-4 fw-normal text-muted">Tenant ID</dt>
+                                <dd class="col-sm-8 mb-0">
+                                    <span id="sso-tenant-id" class="font-monospace"></span>
+                                </dd>
+                                <dt class="col-sm-4 fw-normal text-muted mt-2">Last updated</dt>
+                                <dd class="col-sm-8 mb-0 mt-2">
+                                    <span id="sso-updated-at" class="text-muted"></span>
+                                </dd>
+                            </dl>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-outline-primary btn-sm" id="sso-edit-btn">Edit</button>
+                                <button class="btn btn-outline-danger btn-sm" id="sso-remove-btn">
+                                    <span id="sso-remove-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                                    Remove
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Not configured state -->
+                        <div id="sso-not-configured" class="d-none">
+                            <p class="text-muted mb-3" style="font-size:0.875rem;">
+                                Entra ID SSO is not configured. Once set up, members can sign in with their Microsoft accounts — no separate Cirrova password required.
+                            </p>
+                            <button class="btn btn-outline-primary btn-sm" id="sso-setup-btn">Configure Entra ID SSO</button>
+                        </div>
+
+                        <!-- Edit / setup form -->
+                        <div id="sso-form" class="d-none">
+                            <div class="mb-3">
+                                <label class="form-label" for="sso-input-tenant">
+                                    Tenant ID <span class="text-danger">*</span>
+                                </label>
+                                <input type="text" class="form-control font-monospace" id="sso-input-tenant"
+                                       placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                                       autocomplete="off" spellcheck="false" />
+                                <div class="form-text">
+                                    The Directory (tenant) ID from your Microsoft Entra admin centre.
+                                </div>
+                            </div>
+
+                            <!-- Dynamic admin consent URL — shown once a valid tenant ID GUID is entered -->
+                            <div id="consent-url-section" class="d-none mb-3">
+                                <label class="form-label text-muted" style="font-size:0.8125rem;">
+                                    Admin consent URL
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" class="form-control font-monospace bg-body-secondary"
+                                           id="consent-url-input" readonly style="font-size:0.75rem;" />
+                                    <button class="btn btn-outline-secondary" type="button" id="consent-url-copy" title="Copy to clipboard">
+                                        <i class="bi bi-copy"></i>
+                                    </button>
+                                    <a class="btn btn-outline-secondary" id="consent-url-open" href="#" target="_blank" rel="noopener" title="Open in new tab">
+                                        <i class="bi bi-box-arrow-up-right"></i>
+                                    </a>
+                                </div>
+                                <div class="form-text">
+                                    If your organisation restricts user consent, open this URL as an Entra global administrator to pre-authorise Cirrova before members sign in.
+                                </div>
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-primary btn-sm" id="sso-save-btn">
+                                    <span id="sso-save-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                                    Save
+                                </button>
+                                <button class="btn btn-secondary btn-sm" id="sso-cancel-btn">Cancel</button>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- Setup guide -->
+            <div class="col-12 col-lg-5">
+                <div class="card">
+                    <div class="card-header fw-semibold">Setup guide</div>
+                    <div class="card-body p-0">
+                        <ol class="list-group list-group-flush rounded-bottom" style="list-style:none;margin:0;padding:0;">
+
+                            <li class="list-group-item px-4 py-3">
+                                <div class="fw-semibold mb-2" style="font-size:0.875rem;">
+                                    <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill me-1" style="font-size:0.7rem;">1</span>
+                                    Find your Tenant ID
+                                </div>
+                                <p class="text-muted mb-2" style="font-size:0.8125rem;">
+                                    Sign in to the
+                                    <a href="https://entra.microsoft.com" target="_blank" rel="noopener">Microsoft Entra admin centre <i class="bi bi-box-arrow-up-right" style="font-size:0.7rem;"></i></a>
+                                    and navigate to <strong>Identity &rarr; Overview</strong>. Your <strong>Tenant ID</strong> (also called Directory ID) is shown on the Basics tab.
+                                </p>
+                                <p class="text-muted mb-0" style="font-size:0.8125rem;">
+                                    Alternatively, open the
+                                    <a href="https://portal.azure.com/#view/Microsoft_AAD_IAM/ActiveDirectoryMenuBlade/~/Overview" target="_blank" rel="noopener">Azure portal <i class="bi bi-box-arrow-up-right" style="font-size:0.7rem;"></i></a>
+                                    and go to <strong>Microsoft Entra ID &rarr; Overview</strong>.
+                                </p>
+                            </li>
+
+                            <li class="list-group-item px-4 py-3">
+                                <div class="fw-semibold mb-2" style="font-size:0.875rem;">
+                                    <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill me-1" style="font-size:0.7rem;">2</span>
+                                    Grant admin consent
+                                    <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1" style="font-size:0.65rem; font-weight:normal;">if required</span>
+                                </div>
+                                <p class="text-muted mb-0" style="font-size:0.8125rem;">
+                                    Cirrova uses a shared platform application &mdash; you do not need to create an app registration in your own tenant. However, if your tenant is configured to require administrator approval before users can consent to third-party applications, a <strong>Global Administrator</strong> must grant consent first.
+                                    <br><br>
+                                    Enter your Tenant ID in the form to generate your admin consent URL.
+                                </p>
+                            </li>
+
+                            <li class="list-group-item px-4 py-3">
+                                <div class="fw-semibold mb-2" style="font-size:0.875rem;">
+                                    <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill me-1" style="font-size:0.7rem;">3</span>
+                                    Enter the Tenant ID and save
+                                </div>
+                                <p class="text-muted mb-0" style="font-size:0.8125rem;">
+                                    Paste your Tenant ID into the form and click <strong>Save</strong>. Cirrova will use it to verify that signing-in users belong to your Entra tenant, preventing access from other Microsoft organisations.
+                                </p>
+                            </li>
+
+                            <li class="list-group-item px-4 py-3">
+                                <div class="fw-semibold mb-2" style="font-size:0.875rem;">
+                                    <span class="badge bg-primary-subtle text-primary-emphasis rounded-pill me-1" style="font-size:0.7rem;">4</span>
+                                    Invite your team
+                                </div>
+                                <p class="text-muted mb-0" style="font-size:0.8125rem;">
+                                    Invite members via the <a href="/org-settings/users">Members page</a> using their Microsoft email addresses. Members can be invited as <em>SSO-only</em> (no Cirrova password) or with both SSO and password access. On the login page they will see a <strong>Sign in with Microsoft</strong> option.
+                                </p>
+                            </li>
+
+                        </ol>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    let platformClientId = null;
+    let platformAppUrl   = null;
+
+    try {
+        const orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        if (!me?.isOwner) {
+            document.getElementById('access-denied').classList.remove('d-none');
+            return;
+        }
+        document.getElementById('org-layout').classList.remove('d-none');
+
+        // Fetch platform SSO status — clientId and appUrl are needed to build the admin consent URL.
+        const status = await apiGet('/api/auth/sso/status').catch(() => ({}));
+        platformClientId = status.clientId || null;
+        platformAppUrl   = status.appUrl   || null;
+
+        await loadSsoConfig();
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    async function loadSsoConfig() {
+        document.getElementById('sso-loading').classList.remove('d-none');
+        document.getElementById('sso-configured').classList.add('d-none');
+        document.getElementById('sso-not-configured').classList.add('d-none');
+        document.getElementById('sso-form').classList.add('d-none');
+        try {
+            const r = await apiGet(`/api/organisations/${org.id}/sso`);
+            renderSsoState(r);
+        } catch {
+            renderSsoState({ isConfigured: false });
+        } finally {
+            document.getElementById('sso-loading').classList.add('d-none');
+        }
+    }
+
+    function renderSsoState(config) {
+        document.getElementById('sso-form').classList.add('d-none');
+        document.getElementById('sso-error').classList.add('d-none');
+        document.getElementById('sso-loading').classList.add('d-none');
+
+        if (config.isConfigured) {
+            document.getElementById('sso-tenant-id').textContent = config.tenantId;
+            document.getElementById('sso-updated-at').textContent = config.updatedAt
+                ? new Date(config.updatedAt).toLocaleString()
+                : '';
+            document.getElementById('sso-configured').classList.remove('d-none');
+            document.getElementById('sso-not-configured').classList.add('d-none');
+        } else {
+            document.getElementById('sso-configured').classList.add('d-none');
+            document.getElementById('sso-not-configured').classList.remove('d-none');
+        }
+    }
+
+    function showSsoForm(prefillTenantId) {
+        document.getElementById('sso-configured').classList.add('d-none');
+        document.getElementById('sso-not-configured').classList.add('d-none');
+        document.getElementById('sso-loading').classList.add('d-none');
+        document.getElementById('sso-error').classList.add('d-none');
+        const input = document.getElementById('sso-input-tenant');
+        input.value = prefillTenantId || '';
+        document.getElementById('sso-form').classList.remove('d-none');
+        updateConsentUrl(input.value.trim());
+        input.focus();
+    }
+
+    const TENANT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    function updateConsentUrl(tenantId) {
+        const section = document.getElementById('consent-url-section');
+        if (!platformClientId || !TENANT_ID_RE.test(tenantId)) {
+            section.classList.add('d-none');
+            return;
+        }
+        const redirectUri = platformAppUrl ? `${platformAppUrl}/org-settings/sso` : null;
+        const url = `https://login.microsoftonline.com/${tenantId}/adminconsent?client_id=${platformClientId}`
+            + (redirectUri ? `&redirect_uri=${encodeURIComponent(redirectUri)}` : '');
+        document.getElementById('consent-url-input').value = url;
+        document.getElementById('consent-url-open').href = url;
+        section.classList.remove('d-none');
+    }
+
+    document.getElementById('sso-input-tenant').addEventListener('input', function () {
+        updateConsentUrl(this.value.trim());
+    });
+
+    document.getElementById('consent-url-copy').addEventListener('click', function () {
+        const url = document.getElementById('consent-url-input').value;
+        navigator.clipboard.writeText(url).then(() => {
+            const icon = this.querySelector('i');
+            icon.className = 'bi bi-check2';
+            setTimeout(() => { icon.className = 'bi bi-copy'; }, 2000);
+        });
+    });
+
+    document.getElementById('sso-setup-btn').addEventListener('click', () => showSsoForm());
+    document.getElementById('sso-edit-btn').addEventListener('click', () =>
+        showSsoForm(document.getElementById('sso-tenant-id').textContent));
+
+    document.getElementById('sso-cancel-btn').addEventListener('click', async () => {
+        const config = await apiGet(`/api/organisations/${org.id}/sso`).catch(() => ({ isConfigured: false }));
+        renderSsoState(config);
+    });
+
+    document.getElementById('sso-save-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('sso-save-spinner');
+        const errorEl = document.getElementById('sso-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const tenantId = document.getElementById('sso-input-tenant').value.trim();
+
+        if (!tenantId) {
+            errorEl.textContent = 'Tenant ID is required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        if (!TENANT_ID_RE.test(tenantId)) {
+            errorEl.textContent = 'Tenant ID must be a valid GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx).';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        try {
+            const r = await apiFetch(`/api/organisations/${org.id}/sso`, {
+                method: 'PUT',
+                body: JSON.stringify({ tenantId })
+            });
+            if (r.ok || r.status === 204) {
+                showToast('SSO configuration saved', 'success');
+                await loadSsoConfig();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || resp.detail || 'Failed to save configuration.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('sso-remove-btn').addEventListener('click', async function () {
+        if (!confirm('Remove Entra ID SSO? Members will no longer be able to sign in with Microsoft.')) return;
+        const btn     = this;
+        const spinner = document.getElementById('sso-remove-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiFetch(`/api/organisations/${org.id}/sso`, { method: 'DELETE' });
+            if (r.ok || r.status === 204) {
+                showToast('SSO configuration removed', 'success');
+                await loadSsoConfig();
+            } else {
+                showToast('Failed to remove SSO configuration', 'error');
+            }
+        } catch {
+            showToast('Could not connect to the server', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+});
+</script>
+}

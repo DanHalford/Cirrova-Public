@@ -1,0 +1,911 @@
+@page "/cost-detail"
+@{
+    ViewData["Title"] = "Cost Explorer";
+}
+
+<!-- Page header -->
+<div class="page-header d-flex align-items-start justify-content-between gap-3 mb-3">
+    <div class="min-width-0">
+        <h1 class="mb-0">Cost Explorer</h1>
+        <div class="text-muted mt-1" id="cd-scope-label" style="font-size:0.875rem;"></div>
+    </div>
+    <div class="d-flex gap-2 flex-shrink-0" id="cd-header-links"></div>
+</div>
+
+<!-- Filter bar -->
+<div class="card mb-4 border-0 shadow-sm">
+    <div class="card-body py-3">
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <!-- Tenancy selector (top-level scope) -->
+            <div class="d-flex align-items-center gap-2" id="cd-tenancy-wrapper">
+                <label class="form-label mb-0 text-muted" style="font-size:0.8125rem;white-space:nowrap;">Tenant</label>
+                <select class="form-select form-select-sm" id="cd-tenancy-select" style="min-width:150px;">
+                    <option value="">All tenants</option>
+                </select>
+            </div>
+            <!-- Subscription selector (top-level scope, multiple subs) -->
+            <div class="d-flex align-items-center gap-2 d-none" id="cd-sub-wrapper">
+                <label class="form-label mb-0 text-muted" style="font-size:0.8125rem;white-space:nowrap;">Subscription</label>
+                <select class="form-select form-select-sm" id="cd-sub-select" style="min-width:180px;">
+                    <option value="">All subscriptions</option>
+                </select>
+            </div>
+            <!-- Breadcrumbs (sub / RG scope) -->
+            <nav aria-label="breadcrumb" class="d-none" id="cd-breadcrumb">
+                <ol class="breadcrumb mb-0" id="cd-breadcrumb-list"></ol>
+            </nav>
+            <!-- Date range dropdown -->
+            <div class="ms-auto">
+                <partial name="_PeriodDropdown" />
+            </div>
+        </div>
+        <!-- Custom date range row -->
+        <div class="d-none mt-3 pt-3 border-top" id="cd-custom-range-row">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <label class="form-label mb-0 text-muted" style="font-size:0.8125rem;white-space:nowrap;">From</label>
+                <input type="date" class="form-control form-control-sm" id="cd-from-input" style="width:160px;">
+                <label class="form-label mb-0 text-muted" style="font-size:0.8125rem;white-space:nowrap;">To</label>
+                <input type="date" class="form-control form-control-sm" id="cd-to-input" style="width:160px;">
+                <button class="btn btn-sm btn-primary" id="cd-apply-range">Apply</button>
+                <button class="btn btn-sm btn-outline-secondary" id="cd-cancel-range">Cancel</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Stats row -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Total spend</div>
+            <div class="stat-value" id="cd-stat-total">—</div>
+            <div class="stat-delta" id="cd-stat-period"></div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Daily average</div>
+            <div class="stat-value" id="cd-stat-daily-avg">—</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label" id="cd-stat-top-label">Top subscription</div>
+            <div class="stat-value text-truncate" id="cd-stat-top-name">—</div>
+            <div class="stat-delta" id="cd-stat-top-cost"></div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Top resource type</div>
+            <div class="stat-value text-truncate" id="cd-stat-top-type">—</div>
+            <div class="stat-delta" id="cd-stat-top-type-cost"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Daily spend chart (hidden for single-day views) -->
+<div class="row g-3 mb-4" id="cd-spend-row">
+    <div class="col-12">
+        <div class="chart-card" style="height:450px;">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <div class="chart-title mb-0" id="cd-spend-title">Spend over period</div>
+                <div class="d-flex gap-2 flex-shrink-0" id="cd-chart-toolbar">
+                    <!-- Group by -->
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="cd-groupby-btn" data-bs-toggle="dropdown">
+                            Group: None
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item active" href="#" data-groupby="none">None</a></li>
+                            <li><a class="dropdown-item" href="#" data-groupby="tenancy">Tenant</a></li>
+                            <li><a class="dropdown-item" href="#" data-groupby="subscription">Subscription</a></li>
+                            <li><a class="dropdown-item" href="#" data-groupby="resourceGroup">Resource Group</a></li>
+                            <li><a class="dropdown-item" href="#" data-groupby="resourceType">Resource Type</a></li>
+                            <li><a class="dropdown-item" href="#" data-groupby="costCentre">Cost Centre</a></li>
+                        </ul>
+                    </div>
+                    <!-- Granularity -->
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="cd-granularity-btn" data-bs-toggle="dropdown">
+                            Daily
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item active" href="#" data-granularity="daily">Daily</a></li>
+                            <li><a class="dropdown-item" href="#" data-granularity="accumulated">Accumulated</a></li>
+                        </ul>
+                    </div>
+                    <!-- Chart type -->
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="cd-charttype-btn" data-bs-toggle="dropdown">
+                            <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path opacity=".4" d="M11 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM1 11a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M11 8.1a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM6 10.95a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM1 13.04a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/></svg>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" data-charttype="line"><svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="me-2" style="vertical-align:-0.125em" xmlns="http://www.w3.org/2000/svg"><path d="m14.803 2.044c.214.175.246.49.07.704l-4.102 6.295c-.188.229-.531.246-.74.037L6.265 6.986 1.375 15.03c-.397.505-1.166-.055-.808-.588L5.8 5.925c.181-.249.541-.277.758-.06l3.788 2.116 3.753-5.868c.175-.214.49-.245.704-.07z"/><path opacity=".4" d="m14.808 8.434c.214.175.246.49.07.704l-3.595 3.772c-.188.229-.531.246-.74.037L6.86 11.005 1.38 15.003c-.397.505-1.166-.055-.808-.588L6.396 9.944c.181-.249.541-.277.758-.06l3.706 1.966 3.245-3.345c.175-.214.49-.245.704-.07z"/><path d="M0 0h1v15h15v1H0z"/></svg>Line</a></li>
+                            <li><a class="dropdown-item" href="#" data-charttype="area"><svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="me-2" style="vertical-align:-0.125em" xmlns="http://www.w3.org/2000/svg"><path opacity=".4" d="m14.969 9.548-3.636 2.991c-.188.229-.531.246-.74.037L6.731 10.195 1.375 15.03c-.397.505-1.166-.055-.808-.588L5.8 5.925c.181-.249.541-.277.758-.06l3.789 2.057 4.63-6.211z"/><path d="m14.972 15.337c-.188.229-.531.246-.74.037L6.613 15.118l-5.205.05c-.397.505-1.193-.22-.835-.753L6.396 9.944c.181-.249.541-.277.758-.06l3.706 1.966 4.109-3.963z"/><path d="M0 0h1v15h15v1H0z"/></svg>Area</a></li>
+                            <li><a class="dropdown-item active" href="#" data-charttype="stacked"><svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="me-2" style="vertical-align:-0.125em" xmlns="http://www.w3.org/2000/svg"><path opacity=".4" d="M11 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM1 11a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M11 8.1a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM6 10.95a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM1 13.04a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/></svg>Stacked Column</a></li>
+                            <li><a class="dropdown-item" href="#" data-charttype="grouped"><svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="me-2" style="vertical-align:-0.125em" xmlns="http://www.w3.org/2000/svg"><path d="M10.671 2a1 1 0 0 1 1-1h.19a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.19a1 1 0 0 1-1-1zM5.671 7a1 1 0 0 1 1-1h.177a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-.177a1 1 0 0 1-1-1zM.671 11a1 1 0 0 1 1-1h.163a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H1.671a1 1 0 0 1-1-1z"/><g transform="translate(-.329 .042)" opacity=".4"><path d="M13.491 1.958a1 1 0 0 1 1-1h.19a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.19a1 1 0 0 1-1-1zM8.491 6.958a1 1 0 0 1 1-1h.177a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-.177a1 1 0 0 1-1-1zM3.491 10.958a1 1 0 0 1 1-1h.163a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-.163a1 1 0 0 1-1-1z"/></g></svg>Grouped Column</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+            <canvas id="cd-spend-chart" style="max-height:360px;"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Breakdown charts — rendered dynamically based on scope -->
+<div class="row g-3 mb-4" id="cd-breakdown-row">
+    <!-- populated by JS -->
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    // ─── State ───────────────────────────────────────────────────────────────
+    const params         = new URLSearchParams(window.location.search);
+    let tenancyId        = params.get('tenancyId')      || null;
+    let subscriptionId   = params.get('subscriptionId') || null;
+    let resourceGroup    = params.get('resourceGroup')  || null;
+    let subName          = params.get('subName')         || subscriptionId;
+    let fromDate         = params.get('from')            || null;
+    let toDate           = params.get('to')              || null;
+    let activePeriod     = params.get('period')          || (fromDate ? 'custom' : '30');
+
+    let spendChart          = null;
+    let cachedCurrency      = 'AUD';
+    let cachedHistory       = [];
+    let cachedStats         = null;
+    let cachedGroupedHistory = [];
+    let cachedBreakdown     = null;
+    let breakdownCharts     = [];
+    let costCentreTagKey    = null; // resolved from tenancy costCentreTagPrefix
+
+    // Chart toolbar state — granularity defaults from user profile setting
+    let chartGroupBy    = 'none';
+    let chartGranularity = getCostGraphMode() === 'cumulative' ? 'accumulated' : 'daily';
+    let chartType       = 'stacked';
+
+    const scope = resourceGroup ? 'rg' : subscriptionId ? 'sub' : 'tenancy';
+
+    // ─── Period helpers (computePeriod / periodLabel in charts.js) ───────────
+    function getPeriod() {
+        if (activePeriod === 'custom' && fromDate && toDate) return { from: fromDate, to: toDate };
+        return computePeriod(activePeriod, fromDate, toDate);
+    }
+
+    function periodDays() {
+        const p = getPeriod();
+        return Math.max(1, Math.round((new Date(p.to) - new Date(p.from)) / 86400000) + 1);
+    }
+
+    function isSingleDay() { return periodDays() === 1; }
+
+    function historyDays() {
+        const p = getPeriod();
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        return Math.max(30, Math.min(365, Math.ceil((today - new Date(p.from)) / 86400000) + 8));
+    }
+
+    new MutationObserver(() => { renderSpendChart(); renderBreakdownCharts(); })
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
+
+    // ─── Init ────────────────────────────────────────────────────────────────
+    if (!await loadTenancies()) return;
+    buildHeaderLinks();
+    buildScopeLabel();
+    applyPeriodUI();
+    initChartToolbar();
+    await loadAll();
+
+    // ─── Period dropdown bindings ─────────────────────────────────────────────
+    document.querySelectorAll('.period-dropdown-item').forEach(item => {
+        item.addEventListener('click', async function (e) {
+            e.preventDefault();
+            const p = this.dataset.period;
+            if (p === 'custom') { toggleCustomRange(true); return; }
+            activePeriod = p;
+            fromDate = null; toDate = null;
+            toggleCustomRange(false);
+            applyPeriodUI();
+            updateUrl();
+            await loadAll();
+        });
+    });
+
+    // ─── Custom date range ────────────────────────────────────────────────────
+    function toggleCustomRange(show) {
+        document.getElementById('cd-custom-range-row').classList.toggle('d-none', !show);
+        if (show) {
+            const p = getPeriod();
+            document.getElementById('cd-from-input').value = p.from || '';
+            document.getElementById('cd-to-input').value   = p.to   || '';
+        }
+    }
+
+    document.getElementById('cd-apply-range').addEventListener('click', async function () {
+        const f = document.getElementById('cd-from-input').value;
+        const t = document.getElementById('cd-to-input').value;
+        if (!f || !t) return;
+        if (t < f) { document.getElementById('cd-to-input').value = f; return; }
+        fromDate = f; toDate = t;
+        activePeriod = 'custom';
+        toggleCustomRange(false);
+        applyPeriodUI();
+        updateUrl();
+        await loadAll();
+    });
+
+    document.getElementById('cd-cancel-range').addEventListener('click', function () {
+        toggleCustomRange(false);
+        // Revert pill highlight to previous non-custom period if we had one
+        applyPeriodUI();
+    });
+
+    // Constrain to-date to >= from-date
+    document.getElementById('cd-from-input').addEventListener('change', function () {
+        const toInput = document.getElementById('cd-to-input');
+        if (toInput.value && toInput.value < this.value) toInput.value = this.value;
+        toInput.min = this.value;
+    });
+
+    // ─── Tenancy / subscription selectors ────────────────────────────────────
+    document.getElementById('cd-tenancy-select').addEventListener('change', async function () {
+        tenancyId = this.value || null;
+        updateUrl();
+        buildScopeLabel();
+        await loadAll();
+    });
+
+    document.getElementById('cd-sub-select').addEventListener('change', async function () {
+        const sel = this.options[this.selectedIndex];
+        subscriptionId = this.value || null;
+        subName = subscriptionId ? sel.textContent.trim() : null;
+        resourceGroup = null;
+        updateUrl();
+        buildScopeLabel();
+        await loadAll();
+    });
+
+    // ─── Tenancy loading ──────────────────────────────────────────────────────
+    // Returns false if the scope in the URL names a tenancy or subscription the user
+    // cannot see, having already rendered a not-found state. Every cost endpoint is
+    // scoped server-side, so such a scope returns empty data rather than an error —
+    // without this the page would render an empty shell around the raw ID.
+    async function loadTenancies() {
+        try {
+            const tenancies = await apiGet('/api/tenancies');
+
+            if (tenancyId && !tenancies.some(t => t.id === tenancyId)) {
+                showNotFoundPage(
+                    'Tenancy not found',
+                    'This tenancy does not exist, or you do not have access to it.',
+                    '/cost-detail',
+                    'Back to cost explorer');
+                return false;
+            }
+
+            const sel = document.getElementById('cd-tenancy-select');
+            for (const t of tenancies) {
+                const o = document.createElement('option');
+                o.value = t.id; o.textContent = t.name;
+                sel.appendChild(o);
+            }
+            if (tenancyId) sel.value = tenancyId;
+            if (tenancies.length <= 1) document.getElementById('cd-tenancy-wrapper').classList.add('d-none');
+
+            // Resolve the cost centre tag key from the tenancy's configured prefix
+            const relevant = tenancyId
+                ? tenancies.filter(t => t.id === tenancyId)
+                : tenancies;
+            const prefixes = relevant.map(t => t.costCentreTagPrefix).filter(p => p && p.trim());
+            if (prefixes.length > 0) {
+                try {
+                    const tags = await apiGet('/api/resource-tags' + buildQuery({ tenancyId }));
+                    const tagKeys = Object.keys(tags);
+                    const match = tagKeys.find(k => prefixes.some(p => p.toLowerCase() === k.toLowerCase()));
+                    costCentreTagKey = match || null;
+                } catch { /* ignore */ }
+            }
+
+            if (scope === 'tenancy') {
+                const subs = await apiGet('/api/subscriptions');
+                const subSel = document.getElementById('cd-sub-select');
+                for (const s of subs) {
+                    const o = document.createElement('option');
+                    o.value = s.subscriptionId; o.textContent = s.name || s.subscriptionId;
+                    subSel.appendChild(o);
+                }
+                if (subscriptionId) subSel.value = subscriptionId;
+                if (subs.length > 1) document.getElementById('cd-sub-wrapper').classList.remove('d-none');
+            } else if (scope === 'sub' || scope === 'rg') {
+                const subs = await apiGet('/api/subscriptions');
+                const match = subs.find(s => s.subscriptionId === subscriptionId);
+
+                if (!match) {
+                    showNotFoundPage(
+                        'Subscription not found',
+                        'This subscription does not exist, or you do not have access to it.',
+                        '/cost-detail',
+                        'Back to cost explorer');
+                    return false;
+                }
+
+                // subName is only a display hint from the caller — prefer the real name.
+                if (match.name) subName = match.name;
+            }
+
+            return true;
+        } catch (e) {
+            // A failed lookup is not proof of no access: carry on and let the page
+            // degrade as it did before rather than claiming the scope does not exist.
+            console.error('loadTenancies', e);
+            return true;
+        }
+    }
+
+    // ─── Scope label & breadcrumbs ───────────────────────────────────────────
+    function buildScopeLabel() {
+        const parts = [];
+        if (resourceGroup)       parts.push(resourceGroup);
+        else if (subscriptionId) parts.push(subName || subscriptionId);
+        document.getElementById('cd-scope-label').textContent = parts.length ? parts.join(' › ') : '';
+        buildBreadcrumbs();
+    }
+
+    function buildBreadcrumbs() {
+        const drilled = scope !== 'tenancy';
+        document.getElementById('cd-tenancy-wrapper').classList.toggle('d-none', drilled);
+        document.getElementById('cd-breadcrumb').classList.toggle('d-none', !drilled);
+        if (!drilled) return;
+
+        const list = document.getElementById('cd-breadcrumb-list');
+        list.innerHTML = '';
+        const tenancySel  = document.getElementById('cd-tenancy-select');
+        const tenancyName = tenancyId
+            ? (Array.from(tenancySel.options).find(o => o.value === tenancyId)?.text || 'Tenant')
+            : 'All tenants';
+
+        const addCrumb = (text, href) => {
+            const li = document.createElement('li');
+            li.className = 'breadcrumb-item' + (href ? '' : ' active');
+            if (href) {
+                const a = document.createElement('a');
+                a.href = href;
+                a.textContent = text;
+                li.appendChild(a);
+            } else {
+                li.textContent = text;
+            }
+            list.appendChild(li);
+        };
+
+        addCrumb(tenancyName, costDetailUrl({}));
+        if (resourceGroup) {
+            addCrumb(subName || subscriptionId, costDetailUrl({ subscriptionId, subName }));
+            addCrumb(resourceGroup, null);
+        } else {
+            addCrumb(subName || subscriptionId, null);
+        }
+    }
+
+    function buildHeaderLinks() {
+        const links = document.getElementById('cd-header-links');
+        if (resourceGroup && subscriptionId) {
+            links.innerHTML = `
+                <a href="/resource-groups/${encodeURIComponent(resourceGroup)}?subscriptionId=${encodeURIComponent(subscriptionId)}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-folder2 me-1"></i>Resource Group
+                </a>
+                <a href="/resources?resourceGroup=${encodeURIComponent(resourceGroup)}&subscriptionId=${encodeURIComponent(subscriptionId)}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-server me-1"></i>Resources
+                </a>`;
+        } else if (subscriptionId) {
+            links.innerHTML = `
+                <a href="/subscriptions/${encodeURIComponent(subscriptionId)}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-layers me-1"></i>Subscription
+                </a>
+                <a href="/resource-groups?subscriptionId=${encodeURIComponent(subscriptionId)}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-folder2 me-1"></i>Resource Groups
+                </a>`;
+        }
+    }
+
+    // ─── Period UI ────────────────────────────────────────────────────────────
+    function applyPeriodUI() {
+        document.getElementById('period-dropdown-label').textContent = periodLabel(activePeriod, fromDate, toDate);
+        document.querySelectorAll('.period-dropdown-item').forEach(item => {
+            item.classList.toggle('active', item.dataset.period === activePeriod && activePeriod !== 'custom');
+        });
+        if (activePeriod === 'custom' && fromDate && toDate) toggleCustomRange(true);
+    }
+
+    function updateUrl() {
+        const p = getPeriod();
+        const newParams = new URLSearchParams();
+        if (tenancyId)      newParams.set('tenancyId', tenancyId);
+        if (subscriptionId) { newParams.set('subscriptionId', subscriptionId); if (subName) newParams.set('subName', subName); }
+        if (resourceGroup)  newParams.set('resourceGroup', resourceGroup);
+        if (activePeriod === 'custom' && p.from) { newParams.set('from', p.from); newParams.set('to', p.to); }
+        newParams.set('period', activePeriod);
+        history.replaceState(null, '', '/cost-detail?' + newParams.toString());
+    }
+
+    // ─── Data loading ─────────────────────────────────────────────────────────
+    async function loadAll() {
+        const p = getPeriod();
+        try {
+            await Promise.all([loadHistory(p), loadGroupedHistory(), loadBreakdown(p)]);
+            updateStats();
+            // Hide spend chart for single-day views — it would just be one bar
+            document.getElementById('cd-spend-row').classList.toggle('d-none', isSingleDay());
+            if (!isSingleDay()) renderSpendChart();
+            else if (spendChart) { spendChart.destroy(); spendChart = null; }
+            renderBreakdownCharts();
+        } catch (e) { console.error('loadAll', e); }
+    }
+
+    async function loadHistory(p) {
+        const days = historyDays();
+        let url;
+        if (resourceGroup && subscriptionId) {
+            url = '/api/resource-groups/cost-history' + buildQuery({ subscriptionId, resourceGroup, days });
+        } else if (subscriptionId) {
+            url = '/api/subscriptions/cost-history' + buildQuery({ subscriptionId, days });
+        } else {
+            url = '/api/subscriptions/cost-history' + buildQuery({ tenancyId, days });
+        }
+        const resp = await apiGet(url);
+        cachedHistory = resp?.history || [];
+        cachedStats   = resp?.stats   || null;
+        if (cachedHistory.length > 0) cachedCurrency = cachedHistory[cachedHistory.length - 1].currency || cachedCurrency;
+    }
+
+    async function loadGroupedHistory() {
+        // Always pre-fetch all three groupings that make sense for the current scope
+        const days = historyDays();
+        const validGroupings = availableGroupings();
+        if (validGroupings.length === 0) { cachedGroupedHistory = {}; return; }
+        const results = await Promise.all(
+            validGroupings.map(g =>
+                apiGet('/api/costs/grouped-history' + buildQuery({ groupBy: g, tenancyId, subscriptionId, resourceGroup, days, ...(g === 'costCentre' ? { tagKey: costCentreTagKey } : {}) }))
+                    .then(r => [g, r?.points || []])
+                    .catch(() => [g, []])
+            )
+        );
+        cachedGroupedHistory = Object.fromEntries(results);
+    }
+
+    // Returns the groupBy values that are meaningful for the current scope
+    function availableGroupings() {
+        const cc = costCentreTagKey ? ['costCentre'] : [];
+        if (scope === 'rg')  return ['resourceType', ...cc];
+        if (scope === 'sub') return ['resourceGroup', 'resourceType', ...cc];
+        // tenancy or all-tenancies scope
+        return tenancyId
+            ? ['subscription', 'resourceGroup', 'resourceType', ...cc]
+            : ['tenancy', 'subscription', 'resourceGroup', 'resourceType', ...cc];
+    }
+
+    async function loadBreakdown(p) {
+        const qs = buildQuery({ from: p.from, to: p.to, tenancyId, subscriptionId, resourceGroup });
+        cachedBreakdown = await apiGet('/api/costs/breakdown' + qs);
+        if (cachedBreakdown?.currency) cachedCurrency = cachedBreakdown.currency;
+    }
+
+    // ─── Stats ────────────────────────────────────────────────────────────────
+    function updateStats() {
+        const bd   = cachedBreakdown;
+        const p    = getPeriod();
+        const days = periodDays();
+        const total = bd?.totalCost || 0;
+        const avg   = days > 1 ? total / days : null;
+
+        document.getElementById('cd-stat-total').textContent = total > 0 ? (formatCost(total, cachedCurrency) || '—') : '—';
+        document.getElementById('cd-stat-period').textContent = p.from === p.to ? p.from : p.from + ' – ' + p.to;
+
+        const avgEl = document.getElementById('cd-stat-daily-avg');
+        avgEl.closest('.stat-card').style.display = avg !== null ? '' : 'none';
+        if (avg !== null) avgEl.textContent = avg > 0 ? (formatCost(avg, cachedCurrency) || '—') : '—';
+
+        const topItems = scope === 'rg' ? (bd?.byResource || []) : scope === 'sub' ? (bd?.byResourceGroup || []) : (bd?.bySubscription || []);
+        document.getElementById('cd-stat-top-label').textContent = scope === 'rg' ? 'Top resource' : scope === 'sub' ? 'Top resource group' : 'Top subscription';
+        const topItem = topItems[0];
+        document.getElementById('cd-stat-top-name').textContent  = topItem?.label || '—';
+        document.getElementById('cd-stat-top-cost').textContent  = topItem ? (formatCost(topItem.cost, cachedCurrency) || '') : '';
+
+        const topType = (bd?.byResourceType || [])[0];
+        document.getElementById('cd-stat-top-type').textContent      = topType?.label || '—';
+        document.getElementById('cd-stat-top-type-cost').textContent = topType ? (formatCost(topType.cost, cachedCurrency) || '') : '';
+    }
+
+    // ─── Chart toolbar ────────────────────────────────────────────────────────
+    function initChartToolbar() {
+        // Sync granularity button label from initial state
+        updateToolbarLabels();
+
+        // Hide group-by options that don't apply to the current scope
+        const validGroupings = availableGroupings();
+        document.querySelectorAll('[data-groupby]').forEach(el => {
+            const v = el.dataset.groupby;
+            if (v !== 'none' && !validGroupings.includes(v))
+                el.closest('li').classList.add('d-none');
+        });
+        // If scope doesn't support any grouping, hide the dropdown entirely
+        if (validGroupings.length === 0)
+            document.getElementById('cd-groupby-btn').closest('.dropdown').classList.add('d-none');
+
+        document.querySelectorAll('[data-groupby]').forEach(el => {
+            el.addEventListener('click', e => {
+                e.preventDefault();
+                chartGroupBy = el.dataset.groupby;
+                updateToolbarLabels();
+                renderSpendChart();
+            });
+        });
+        document.querySelectorAll('[data-granularity]').forEach(el => {
+            el.addEventListener('click', e => {
+                e.preventDefault();
+                chartGranularity = el.dataset.granularity;
+                updateToolbarLabels();
+                renderSpendChart();
+            });
+        });
+        document.querySelectorAll('[data-charttype]').forEach(el => {
+            el.addEventListener('click', e => {
+                e.preventDefault();
+                chartType = el.dataset.charttype;
+                updateToolbarLabels();
+                renderSpendChart();
+            });
+        });
+    }
+
+    function updateToolbarLabels() {
+        const groupLabels = { none: 'None', tenancy: 'Tenant', subscription: 'Subscription', resourceGroup: 'Resource Group', resourceType: 'Resource Type', costCentre: 'Cost Centre' };
+        const granLabels  = { daily: 'Daily', accumulated: 'Accumulated' };
+        const typeIcons = {
+            line:    `<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="m14.803 2.044c.214.175.246.49.07.704l-4.102 6.295c-.188.229-.531.246-.74.037L6.265 6.986 1.375 15.03c-.397.505-1.166-.055-.808-.588L5.8 5.925c.181-.249.541-.277.758-.06l3.788 2.116 3.753-5.868c.175-.214.49-.245.704-.07z"/><path opacity=".4" d="m14.808 8.434c.214.175.246.49.07.704l-3.595 3.772c-.188.229-.531.246-.74.037L6.86 11.005 1.38 15.003c-.397.505-1.166-.055-.808-.588L6.396 9.944c.181-.249.541-.277.758-.06l3.706 1.966 3.245-3.345c.175-.214.49-.245.704-.07z"/><path d="M0 0h1v15h15v1H0z"/></svg>`,
+            area:    `<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path opacity=".4" d="m14.969 9.548-3.636 2.991c-.188.229-.531.246-.74.037L6.731 10.195 1.375 15.03c-.397.505-1.166-.055-.808-.588L5.8 5.925c.181-.249.541-.277.758-.06l3.789 2.057 4.63-6.211z"/><path d="m14.972 15.337c-.188.229-.531.246-.74.037L6.613 15.118l-5.205.05c-.397.505-1.193-.22-.835-.753L6.396 9.944c.181-.249.541-.277.758-.06l3.706 1.966 4.109-3.963z"/><path d="M0 0h1v15h15v1H0z"/></svg>`,
+            stacked: `<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path opacity=".4" d="M11 2a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM1 11a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/><path d="M11 8.1a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1zM6 10.95a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zM1 13.04a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/></svg>`,
+            grouped: `<svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><path d="M10.671 2a1 1 0 0 1 1-1h.19a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.19a1 1 0 0 1-1-1zM5.671 7a1 1 0 0 1 1-1h.177a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-.177a1 1 0 0 1-1-1zM.671 11a1 1 0 0 1 1-1h.163a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H1.671a1 1 0 0 1-1-1z"/><g transform="translate(-.329 .042)" opacity=".4"><path d="M13.491 1.958a1 1 0 0 1 1-1h.19a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.19a1 1 0 0 1-1-1zM8.491 6.958a1 1 0 0 1 1-1h.177a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-.177a1 1 0 0 1-1-1zM3.491 10.958a1 1 0 0 1 1-1h.163a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-.163a1 1 0 0 1-1-1z"/></g></svg>`
+        };
+
+        document.getElementById('cd-groupby-btn').textContent    = 'Group: ' + groupLabels[chartGroupBy];
+        document.getElementById('cd-granularity-btn').textContent = granLabels[chartGranularity];
+        document.getElementById('cd-charttype-btn').innerHTML     = typeIcons[chartType];
+
+        document.querySelectorAll('[data-groupby]').forEach(el => el.classList.toggle('active', el.dataset.groupby === chartGroupBy));
+        document.querySelectorAll('[data-granularity]').forEach(el => el.classList.toggle('active', el.dataset.granularity === chartGranularity));
+        document.querySelectorAll('[data-charttype]').forEach(el => el.classList.toggle('active', el.dataset.charttype === chartType));
+    }
+
+    // ─── Spend chart ──────────────────────────────────────────────────────────
+    function renderSpendChart() {
+        if (spendChart) { spendChart.destroy(); spendChart = null; }
+        const theme  = chartTheme();
+        const canvas = document.getElementById('cd-spend-chart');
+
+        const today2 = new Date(); today2.setHours(0, 0, 0, 0);
+        const forecastEnd = chartGroupBy === 'none' ? getForecastEnd(activePeriod) : null;
+        const useForecast = forecastEnd !== null;
+
+        let dates = [], forecastDates = [], avgDaily = 0;
+        if (useForecast) {
+            const p = getPeriod();
+            avgDaily = cachedStats?.rollingSevenDayAvg ?? 0;
+            for (let d = new Date(p.from + 'T00:00:00'); d <= today2; d.setDate(d.getDate() + 1))
+                dates.push(d.toISOString().slice(0, 10));
+            const fd = new Date(today2); fd.setDate(fd.getDate() + 1);
+            while (fd <= forecastEnd) { forecastDates.push(fd.toISOString().slice(0, 10)); fd.setDate(fd.getDate() + 1); }
+        } else {
+            const p = getPeriod();
+            for (let d = new Date(p.from + 'T00:00:00'); d <= new Date(Math.min(new Date(p.to + 'T00:00:00'), today2)); d.setDate(d.getDate() + 1))
+                dates.push(d.toISOString().slice(0, 10));
+        }
+
+        const allLabels = [...dates, ...forecastDates];
+        const currency = cachedCurrency;
+        const palette  = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#84cc16','#ec4899','#6b7280'];
+        const accumulated = chartGranularity === 'accumulated';
+
+        // Update title
+        const scopeSuffix = resourceGroup ? ` — ${resourceGroup}` : subscriptionId ? ` — ${subName || subscriptionId}` : ' — all tenants';
+        if (useForecast && !accumulated)  document.getElementById('cd-spend-title').textContent = `Daily spend & rolling average${scopeSuffix}`;
+        else if (useForecast)             document.getElementById('cd-spend-title').textContent = `Cumulative spend & forecast${scopeSuffix}`;
+        else document.getElementById('cd-spend-title').textContent = `${accumulated ? 'Cumulative' : 'Daily'} spend${scopeSuffix}`;
+
+        let datasets;
+        let groups = []; // populated in grouped mode; hoisted so the click handler can reference it
+
+        if (chartGroupBy === 'none') {
+            // ── Single-series mode ─────────────────────────────────────────────
+            const history = cachedHistory;
+            if (!history || history.length === 0) return;
+
+            const histByDate = Object.fromEntries(history.map(h => [h.date, h.cost]));
+            const costs = dates.map(dt => histByDate[dt] ?? 0);
+
+            if (accumulated) {
+                let running = 0;
+                const cumulValues = costs.map(c => running += c);
+                const lastCumulative = running;
+                if (useForecast) {
+                    const stdDev = cachedStats?.dailyRateStdDev ?? 0;
+                    const junction = dates.map((_, i) => i === dates.length - 1 ? lastCumulative : null);
+                    const bandDatasets = stdDev > 0 ? [
+                        { label: '_band_high', data: [...junction, ...forecastDates.map((_, i) => lastCumulative + avgDaily*(i+1) + stdDev*Math.sqrt(i+1))], borderColor:'transparent', backgroundColor:'rgba(245,158,11,0.12)', fill:'+1', pointRadius:0, spanGaps:false, tension:0 },
+                        { label: '_band_low',  data: [...junction, ...forecastDates.map((_, i) => Math.max(lastCumulative, lastCumulative + avgDaily*(i+1) - stdDev*Math.sqrt(i+1)))], borderColor:'transparent', backgroundColor:'transparent', fill:false, pointRadius:0, spanGaps:false, tension:0 }
+                    ] : [];
+                    datasets = [
+                        { label:'Actual',   data:[...cumulValues,...forecastDates.map(()=>null)], borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,0.08)', fill:true, tension:0.3, pointRadius:2, spanGaps:false },
+                        { label:'Forecast', data:[...dates.map((_,i)=>i===dates.length-1?lastCumulative:null),...forecastDates.map((_,i)=>lastCumulative+avgDaily*(i+1))], borderColor:'#f59e0b', borderDash:[6,3], backgroundColor:'transparent', tension:0, pointRadius:2, spanGaps:false },
+                        ...bandDatasets
+                    ];
+                } else {
+                    datasets = [buildLineDataset('Spend', cumulValues, palette[0], chartType === 'area')];
+                }
+            } else {
+                // Daily — show bar/line/area plus 7-day rolling avg overlay
+                // Look up each date's 7-day window from histByDate (which includes the
+                // pre-buffer days fetched by historyDays) so the average is correct for
+                // the first six displayed days rather than ramping up from zero.
+                const rollingAvg = dates.map(dt => {
+                    let sum = 0;
+                    for (let d = 0; d < 7; d++) {
+                        const past = new Date(dt + 'T00:00:00');
+                        past.setDate(past.getDate() - d);
+                        sum += histByDate[past.toISOString().slice(0, 10)] ?? 0;
+                    }
+                    return sum / 7;
+                });
+                if (useForecast) {
+                    const lastRollingAvg = rollingAvg[rollingAvg.length-1] ?? avgDaily;
+                    const barColors  = [...dates.map(()=>'rgba(59,130,246,0.7)'), ...forecastDates.map(()=>'rgba(245,158,11,0.35)')];
+                    const barBorders = [...dates.map(()=>'#3b82f6'), ...forecastDates.map(()=>'#f59e0b')];
+                    datasets = [
+                        { type:'bar',  label:'Daily spend',  data:[...costs,...forecastDates.map(()=>avgDaily)], backgroundColor:barColors, borderColor:barBorders, borderWidth:1, borderRadius:3, order:2 },
+                        { type:'line', label:'7-day avg',    data:[...rollingAvg,...forecastDates.map(()=>null)], borderColor:'#10b981', backgroundColor:'transparent', tension:0.3, pointRadius:0, borderWidth:2, spanGaps:false, order:1 },
+                        { type:'line', label:'Forecast avg', data:[...dates.map((_,i)=>i===dates.length-1?lastRollingAvg:null),...forecastDates.map(()=>avgDaily)], borderColor:'#f59e0b', borderDash:[6,3], backgroundColor:'transparent', tension:0, pointRadius:0, borderWidth:2, spanGaps:false, order:1 }
+                    ];
+                } else if (chartType === 'line' || chartType === 'area') {
+                    datasets = [
+                        buildLineDataset('Daily spend', costs, palette[0], chartType === 'area'),
+                        { type: 'line', label: '7-day avg', data: rollingAvg, borderColor: '#10b981', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderWidth: 2, order: 1 }
+                    ];
+                } else {
+                    datasets = [
+                        { type: 'bar', label: 'Daily spend', data: costs, backgroundColor: palette[0] + 'b3', borderColor: palette[0], borderWidth: 1, borderRadius: 3, order: 2 },
+                        { type: 'line', label: '7-day avg', data: rollingAvg, borderColor: '#10b981', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderWidth: 2, order: 1 }
+                    ];
+                }
+            }
+        } else {
+            // ── Grouped mode ───────────────────────────────────────────────────
+            const points = cachedGroupedHistory[chartGroupBy] || [];
+            if (points.length === 0) return;
+
+            // Collect all unique groups, sorted by total cost descending
+            const groupTotals = new Map();
+            for (const pt of points) {
+                groupTotals.set(pt.groupId, { name: pt.groupName, total: (groupTotals.get(pt.groupId)?.total || 0) + pt.cost });
+            }
+            groups = [...groupTotals.entries()]
+                .sort((a, b) => b[1].total - a[1].total)
+                .slice(0, 10) // cap at 10 series for legibility
+                .map(([id, { name }], i) => ({ id, name, color: palette[i % palette.length] }));
+
+            datasets = groups.map(g => {
+                const byDate = Object.fromEntries(
+                    points.filter(pt => pt.groupId === g.id).map(pt => [pt.date, pt.cost])
+                );
+                const values = dates.map(dt => byDate[dt] ?? 0);
+                const data   = accumulated ? (() => { let r = 0; return values.map(v => r += v); })() : values;
+
+                if (chartType === 'line') return buildLineDataset(g.name, data, g.color, false);
+                if (chartType === 'area') return buildLineDataset(g.name, data, g.color, true);
+                // stacked/grouped bar
+                return { type: 'bar', label: g.name, data, backgroundColor: g.color + 'b3', borderColor: g.color, borderWidth: 1, borderRadius: chartType === 'grouped' ? 3 : 0 };
+            });
+        }
+
+        const isBar     = chartType === 'stacked' || chartType === 'grouped';
+        const isStacked = chartType === 'stacked' && chartGroupBy !== 'none';
+
+        const commonOptions = {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12, padding: 8, color: theme.tickColor, filter: item => !item.text.startsWith('_') } },
+                tooltip: {
+                    mode: isBar ? 'index' : 'nearest', intersect: false,
+                    callbacks: { label: ctx => ctx.raw != null && !ctx.dataset.label.startsWith('_') ? ' ' + ctx.dataset.label + ': ' + (formatCost(ctx.raw, currency) || '—') : null }
+                }
+            },
+            scales: {
+                x: { stacked: isStacked, grid: { color: theme.gridColor }, ticks: { font: { size: 10 }, color: theme.tickColor, maxTicksLimit: 16 } },
+                y: { stacked: isStacked, beginAtZero: true, grid: { color: theme.gridColor }, ticks: { font: { size: 11 }, color: theme.tickColor, callback: v => formatCost(v, currency) || v } }
+            }
+        };
+
+        // ── Click-to-drill-down ────────────────────────────────────────────────
+        if (chartGroupBy === 'none') {
+            if (!accumulated) {
+                // Click any element → filter to that single day (only actual dates, not forecast)
+                commonOptions.onHover = (e, el) => { canvas.style.cursor = (el.length && el[0].index < dates.length) ? 'pointer' : 'default'; };
+                commonOptions.onClick = (e, el) => {
+                    if (!el.length || el[0].index >= dates.length) return;
+                    const clickedDate = dates[el[0].index];
+                    fromDate = clickedDate; toDate = clickedDate;
+                    activePeriod = 'custom';
+                    toggleCustomRange(false); applyPeriodUI(); updateUrl(); loadAll();
+                };
+                commonOptions.plugins.tooltip.callbacks.footer = (items) => items[0]?.dataIndex < dates.length ? ['Click to drill down to this day'] : [];
+            }
+        } else {
+            // Click a group series → navigate into that group's scoped view
+            commonOptions.onHover = (e, el) => { canvas.style.cursor = el.length ? 'pointer' : 'default'; };
+            commonOptions.onClick = (e, el) => {
+                if (!el.length) return;
+                const group = groups[el[0].datasetIndex];
+                if (!group) return;
+                if (chartGroupBy === 'tenancy') {
+                    tenancyId = group.id;
+                    chartGroupBy = 'none';
+                    document.getElementById('cd-tenancy-select').value = group.id;
+                    updateToolbarLabels(); updateUrl(); buildScopeLabel(); loadAll();
+                } else if (chartGroupBy === 'subscription') {
+                    window.location.href = costDetailUrl({ subscriptionId: group.id, subName: group.name });
+                } else if (chartGroupBy === 'resourceGroup') {
+                    // groupId is an ARM ResourceGroupId: /subscriptions/{subId}/resourcegroups/{rgName}
+                    const parts = group.id.split('/');
+                    const subId = parts[2] ?? null;
+                    const rg    = parts[4] ?? group.name;
+                    window.location.href = costDetailUrl({ subscriptionId: subId, resourceGroup: rg });
+                } else if (chartGroupBy === 'resourceType') {
+                    window.location.href = '/resources?' + new URLSearchParams({ resourceType: group.id });
+                } else if (chartGroupBy === 'costCentre') {
+                    window.location.href = '/resources?' + new URLSearchParams(Object.fromEntries([
+                        ['tagKey', costCentreTagKey],
+                        ['tagValue', group.id],
+                        ...(tenancyId ? [['tenancyId', tenancyId]] : [])
+                    ]));
+                }
+            };
+            commonOptions.plugins.tooltip.callbacks.footer = () => ['Click to drill into this group'];
+        }
+
+        const topType = ((useForecast && !accumulated) || (!accumulated && chartType !== 'line' && chartType !== 'area')) ? 'bar' : 'line';
+
+        spendChart = new Chart(canvas, {
+            type: topType,
+            data: { labels: allLabels, datasets },
+            options: commonOptions
+        });
+    }
+
+    // ─── Breakdown charts (buildLineDataset in charts.js) ────────────────────
+    function costDetailUrl(overrides) {
+        const p = getPeriod();
+        const base = {
+            ...(overrides.tenancyId ?? tenancyId ? { tenancyId: overrides.tenancyId ?? tenancyId } : {}),
+            ...(overrides.subscriptionId ? { subscriptionId: overrides.subscriptionId } : {}),
+            ...(overrides.subName ? { subName: overrides.subName } : {}),
+            ...(overrides.resourceGroup ? { resourceGroup: overrides.resourceGroup } : {}),
+            from: p.from, to: p.to, period: activePeriod
+        };
+        return '/cost-detail?' + new URLSearchParams(Object.fromEntries(Object.entries(base).filter(([,v]) => v != null)));
+    }
+
+    function renderBreakdownCharts() {
+        breakdownCharts.forEach(c => c.destroy());
+        breakdownCharts = [];
+        const container = document.getElementById('cd-breakdown-row');
+        container.innerHTML = '';
+        if (!cachedBreakdown) return;
+
+        const bd       = cachedBreakdown;
+        const currency = bd.currency || cachedCurrency;
+
+        if (scope === 'tenancy') {
+            container.innerHTML = `
+                <div class="col-lg-4"><div class="chart-card" style="height:320px;"><div class="chart-title">Top subscriptions by cost</div><canvas id="cd-chart-subs" style="max-height:260px;"></canvas></div></div>
+                <div class="col-lg-4"><div class="chart-card" style="height:320px;"><div class="chart-title">Top resource groups by cost</div><canvas id="cd-chart-rgs" style="max-height:260px;"></canvas></div></div>
+                <div class="col-lg-4"><div class="chart-card" style="height:320px;"><div class="chart-title">Top resource types by cost</div><canvas id="cd-chart-types" style="max-height:260px;"></canvas></div></div>`;
+
+            if (bd.bySubscription?.length)
+                breakdownCharts.push(makeDoughnut('cd-chart-subs', bd.bySubscription, currency, item =>
+                    window.location.href = costDetailUrl({ subscriptionId: item.id, subName: item.label })));
+            if (bd.byResourceGroup?.length)
+                breakdownCharts.push(makeDoughnut('cd-chart-rgs', bd.byResourceGroup, currency, item =>
+                    window.location.href = costDetailUrl({ subscriptionId: item.id, resourceGroup: item.label })));
+            if (bd.byResourceType?.length)
+                breakdownCharts.push(makeHBar('cd-chart-types', bd.byResourceType, currency, item =>
+                    window.location.href = '/resources?' + new URLSearchParams(Object.fromEntries([['resourceType', item.id || item.label], ...(tenancyId ? [['tenancyId', tenancyId]] : [])]))));
+
+        } else if (scope === 'sub') {
+            container.innerHTML = `
+                <div class="col-lg-5"><div class="chart-card" style="height:320px;"><div class="chart-title">Top resource groups by cost</div><canvas id="cd-chart-rgs" style="max-height:260px;"></canvas></div></div>
+                <div class="col-lg-7"><div class="chart-card" style="height:320px;"><div class="chart-title">Top resource types by cost</div><canvas id="cd-chart-types" style="max-height:260px;"></canvas></div></div>`;
+
+            if (bd.byResourceGroup?.length)
+                breakdownCharts.push(makeDoughnut('cd-chart-rgs', bd.byResourceGroup, currency, item =>
+                    window.location.href = costDetailUrl({ subscriptionId, subName, resourceGroup: item.label })));
+            if (bd.byResourceType?.length)
+                breakdownCharts.push(makeHBar('cd-chart-types', bd.byResourceType, currency, item =>
+                    window.location.href = '/resources?' + new URLSearchParams(Object.fromEntries([['resourceType', item.id || item.label], ['subscriptionId', subscriptionId], ...(tenancyId ? [['tenancyId', tenancyId]] : [])]))));
+
+        } else if (scope === 'rg') {
+            container.innerHTML = `
+                <div class="col-lg-7"><div class="chart-card" style="height:380px;"><div class="chart-title">Top resources by cost</div><canvas id="cd-chart-resources" style="max-height:320px;"></canvas></div></div>
+                <div class="col-lg-5"><div class="chart-card" style="height:380px;"><div class="chart-title">Top resource types by cost</div><canvas id="cd-chart-types" style="max-height:320px;"></canvas></div></div>`;
+
+            if (bd.byResource?.length)
+                breakdownCharts.push(makeHBar('cd-chart-resources', bd.byResource, currency, item => {
+                    if (item.id) window.location.href = '/resources/' + encodeURIComponent(item.id);
+                }));
+            if (bd.byResourceType?.length)
+                breakdownCharts.push(makeHBar('cd-chart-types', bd.byResourceType, currency, item =>
+                    window.location.href = '/resources?' + new URLSearchParams(Object.fromEntries([['resourceType', item.id || item.label], ['resourceGroup', resourceGroup], ['subscriptionId', subscriptionId]]))));
+        }
+    }
+
+    function makeDoughnut(canvasId, items, currency, onClick) {
+        const theme  = chartTheme();
+        const canvas = document.getElementById(canvasId);
+        const top8   = items.slice(0, 8);
+        const chart  = new Chart(canvas, {
+            type: 'doughnut',
+            data: {
+                labels: top8.map(x => x.label),
+                datasets: [{ data: top8.map(x => x.cost), backgroundColor: generateColors(top8.length), borderWidth: 2, borderColor: theme.borderColor }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12, padding: 8, color: theme.tickColor } },
+                    tooltip: { callbacks: { label: ctx => ' ' + top8[ctx.dataIndex].label + ': ' + (formatCost(top8[ctx.dataIndex].cost, currency) || '—') } }
+                },
+                onHover: (e, el) => { canvas.style.cursor = el.length ? 'pointer' : 'default'; },
+                onClick: (e, el) => { if (el.length && onClick) onClick(top8[el[0].index]); }
+            }
+        });
+        return chart;
+    }
+
+    function makeHBar(canvasId, items, currency, onClick) {
+        const theme  = chartTheme();
+        const canvas = document.getElementById(canvasId);
+        const top15  = items.slice(0, 15);
+        canvas.style.height = Math.max(180, top15.length * 24) + 'px';
+        const chart = new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: top15.map(x => x.label),
+                datasets: [{ label: 'Cost', data: top15.map(x => x.cost), backgroundColor: generateColors(top15.length), borderRadius: 3 }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: ctx => ' ' + (formatCost(ctx.raw, currency) || '—') } }
+                },
+                scales: {
+                    x: { grid: { color: theme.gridColor }, ticks: { font: { size: 11 }, color: theme.tickColor, callback: v => formatCost(v, currency) || v } },
+                    y: { grid: { display: false }, ticks: { font: { size: 11 }, color: theme.tickColor } }
+                },
+                onHover: (e, el) => { canvas.style.cursor = el.length && onClick ? 'pointer' : 'default'; },
+                onClick: (e, el) => { if (el.length && onClick) onClick(top15[el[0].index]); }
+            }
+        });
+        return chart;
+    }
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

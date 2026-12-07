@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;color:#1a2b45;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.08);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:#0a1628;padding:20px 32px;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:middle;">
+                  <img src="https://cirrova.io/images/logo.svg" alt="Cirrova" height="26" style="display:block;">
+                </td>
+                <td style="vertical-align:middle;text-align:right;">
+                  <span style="font-size:13px;color:rgba(168,196,224,0.85);letter-spacing:0.02em;">Cost anomaly detected</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Hero -->
+        <tr>
+          <td style="padding:32px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="width:84px;vertical-align:top;padding-right:20px;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:72px;height:72px;background:#fff0ee;border-radius:16px;text-align:center;vertical-align:middle;font-size:32px;line-height:72px;">
+                        &#128680;
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:26px;font-weight:700;color:#1a2b45;line-height:1.2;margin-bottom:6px;">Cost anomaly detected</div>
+                  <div style="font-size:15px;color:#374151;line-height:1.5;"><strong>{{ResourceName}}</strong> in <strong>{{TenancyName}}</strong> is showing abnormally high costs.</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Divider -->
+        <tr>
+          <td style="padding:24px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%"><tr><td style="border-top:1px solid #e5e7eb;font-size:0;">&nbsp;</td></tr></table>
+          </td>
+        </tr>
+
+        <!-- Info grid -->
+        <tr>
+          <td style="padding:20px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%" style="border:1px solid #e5e7eb;border-radius:10px;border-collapse:separate;border-spacing:0;overflow:hidden;">
+
+              <!-- Row 1 -->
+              <tr>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128421;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Resource</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{ResourceName}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#127991;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Resource type</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{ResourceType}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Row 2 -->
+              <tr>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128193;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Resource group</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{ResourceGroup}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128203;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Subscription</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{SubscriptionName}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Row 3 -->
+              <tr>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#127962;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Tenant</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{TenancyName}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128202;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Baseline average</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{BaselineAvg}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Row 4 -->
+              <tr>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#fee2e2;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128200;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Recent average</div>
+                        <div style="font-size:14px;font-weight:700;color:#dc2626;">{{RecentAvg}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#fee2e2;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#8593;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Change</div>
+                        <div style="font-size:14px;font-weight:700;color:#dc2626;">{{ChangeDescription}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Row 5 -->
+              <tr>
+                <td style="padding:16px;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128197;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Latest full day</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{LastCompleteDay}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128336;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Detected at</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{DetectedAt}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+
+        <!-- CTA -->
+        <tr>
+          <td style="padding:28px 32px 8px;text-align:center;">
+            <a href="{{ResourceUrl}}" target="_blank" rel="noopener" style="display:inline-block;background:#0a1628;color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none;padding:14px 48px;border-radius:8px;letter-spacing:0.02em;">View in Cirrova &#8594;</a>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 32px 28px;text-align:center;">
+            <div style="font-size:13px;color:#9ca3af;">Log in to Cirrova to review the anomaly and take action.</div>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:20px 32px;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:middle;width:44px;padding-right:14px;">
+                  <img src="https://cirrova.io/images/cirrova-shield.svg" alt="Cirrova" height="36" style="display:block;">
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:12px;color:#9ca3af;line-height:1.7;">
+                    You are receiving this email because you are a recipient of cost anomaly alerts for {{TenancyName}}.<br>
+                    To stop receiving these emails, ask your Cirrova administrator to update the anomaly alert settings.
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

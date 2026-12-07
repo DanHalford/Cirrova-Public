@@ -1,0 +1,713 @@
+@page "/org-settings/users"
+@{
+    ViewData["Title"] = "Organisation — Users";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>Users</h1>
+                <div class="text-muted" id="members-subtitle">Manage organisation members</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="add-user-btn">
+                <i class="bi bi-person-plus me-1"></i>Add user
+            </button>
+        </div>
+
+        <!-- Security policy card -->
+        <div class="card mb-4">
+            <div class="card-header fw-semibold">Authentication policy</div>
+            <div class="card-body">
+                <div class="d-flex align-items-start justify-content-between gap-3">
+                    <div>
+                        <div class="fw-medium" style="font-size:0.9375rem;">Enforce two-factor authentication</div>
+                        <div class="text-muted" style="font-size:0.875rem;">
+                            Require all local (non-SSO) members who have previously logged in to use an authenticator app.
+                            First-time logins are exempt until the user changes their initial password.
+                        </div>
+                    </div>
+                    <div class="form-check form-switch mb-0 flex-shrink-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="enforce-mfa-toggle" />
+                    </div>
+                </div>
+                <div id="enforce-mfa-feedback" class="mt-2 d-none" style="font-size:0.8125rem;"></div>
+            </div>
+        </div>
+
+        <!-- Pending invitations -->
+        <div id="pending-section" class="d-none mb-4">
+            <h6 class="fw-semibold mb-2 text-muted text-uppercase" style="font-size:0.75rem;letter-spacing:0.05em;">Pending invitations</h6>
+            <div class="data-table-wrapper">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Invited</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="pending-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Account</th>
+                            <th>Role</th>
+                            <th>Joined</th>
+                            <th>Last seen</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="members-tbody">
+                        <tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Add user modal -->
+<div class="modal fade" id="addUserModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add user</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="add-user-error" class="alert alert-danger d-none"></div>
+                <p class="text-muted" style="font-size:0.875rem;">
+                    If the email address belongs to an existing user, they will be added to this organisation.
+                    Otherwise a new account will be created with a secure temporary password sent by email.
+                    The user will be required to change their password on first sign-in.
+                </p>
+                <div class="mb-3">
+                    <label class="form-label">Email <span class="text-danger">*</span></label>
+                    <input type="email" class="form-control" id="u-email" autocomplete="off" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Display name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="u-display-name" autocomplete="off" />
+                </div>
+                <div class="mb-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="u-sso-only" />
+                        <label class="form-check-label" for="u-sso-only">SSO-only account (no password)</label>
+                    </div>
+                    <div class="form-text">When checked, the user can only log in via SSO.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="add-user-confirm">
+                    <span id="add-user-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Add user
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Remove member confirm modal -->
+<div class="modal fade" id="removeUserModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Remove member</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Remove <strong id="remove-user-name"></strong> from this organisation?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="remove-user-confirm">
+                    <span id="remove-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Remove
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Edit member modal (combined: basic info, role, tenancy access) -->
+<div class="modal fade" id="editMemberModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Edit member &mdash; <span id="em-user-name"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="em-error" class="alert alert-danger d-none"></div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-medium">Display name</label>
+                    <input type="text" class="form-control" id="em-display-name" autocomplete="off" />
+                </div>
+
+                <div class="mb-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="em-disabled" />
+                        <label class="form-check-label" for="em-disabled">Account disabled</label>
+                    </div>
+                    <div class="form-text">Disabled accounts cannot log in by any means.</div>
+                </div>
+
+                <div id="em-reset-section">
+                    <hr />
+                    <div class="fw-medium mb-1" style="font-size:0.9375rem;">Reset password</div>
+                    <p class="text-muted mb-2" style="font-size:0.875rem;">
+                        Generates a new temporary password. The user will be required to set a new password on next login.
+                        The password will be emailed to the user if email is configured, and displayed here regardless.
+                    </p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="em-reset-btn">
+                        <span id="em-reset-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                        <i class="bi bi-key me-1"></i>Reset password
+                    </button>
+                    <div id="em-reset-result" class="mt-2 d-none">
+                        <div class="alert alert-success mb-0 py-2 d-flex align-items-center gap-2" style="font-size:0.875rem;">
+                            <i class="bi bi-check-circle-fill"></i>
+                            <span>New temporary password: <strong id="em-temp-password" class="font-monospace"></strong></span>
+                        </div>
+                    </div>
+                </div>
+
+                <hr />
+
+                <div class="mb-0">
+                    <div class="fw-medium mb-2" style="font-size:0.9375rem;">Role</div>
+                    <div class="form-check form-switch mb-1">
+                        <input class="form-check-input" type="checkbox" role="switch" id="em-is-owner" />
+                        <label class="form-check-label" for="em-is-owner">Organisation owner</label>
+                    </div>
+                    <div class="form-text">Owners have full access to all organisation settings, tenants, and members.</div>
+                </div>
+
+                <hr />
+
+                <div>
+                    <div class="fw-medium mb-2" style="font-size:0.9375rem;">Tenant access</div>
+                    <div id="em-owner-note" class="d-none mb-2 text-muted" style="font-size:0.875rem;">
+                        <i class="bi bi-info-circle me-1"></i>Owners have implicit access to all tenants. Tenant access cannot be configured for owners.
+                    </div>
+                    <div id="em-ta-panel">
+                        <div id="em-ta-loading" class="text-center py-3">
+                            <div class="spinner-border spinner-border-sm"></div>
+                        </div>
+                        <div id="em-ta-error" class="alert alert-danger d-none"></div>
+                        <div id="em-ta-empty" class="d-none text-muted" style="font-size:0.875rem;">
+                            No tenants are configured for this organisation.
+                        </div>
+                        <div id="em-ta-list"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="em-save-btn">
+                    <span id="em-save-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Save changes
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    let removeTargetId = null;
+    let editTargetId = null;
+    let emOriginalIsOwner = false;
+    let emOriginalRoles = {};
+
+    const addModal        = new bootstrap.Modal(document.getElementById('addUserModal'));
+    const removeModal     = new bootstrap.Modal(document.getElementById('removeUserModal'));
+    const editMemberModal = new bootstrap.Modal(document.getElementById('editMemberModal'));
+
+    let isOwner = false;
+    let orgData = null;
+
+    try {
+        orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        isOwner = me?.isOwner === true;
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    if (!isOwner) {
+        // Allow tenancy admins — check via memberships endpoint
+        let isTenancyAdmin = false;
+        try {
+            const memberships = await apiGet('/api/auth/me/memberships');
+            isTenancyAdmin = memberships.tenancies?.some(m => m.role === 'Admin') === true;
+        } catch {}
+
+        if (!isTenancyAdmin) {
+            document.getElementById('access-denied').classList.remove('d-none');
+            return;
+        }
+    }
+
+    document.getElementById('org-layout').classList.remove('d-none');
+
+    // Authentication policy is org-owner-only
+    if (!isOwner) {
+        document.querySelector('.card.mb-4').classList.add('d-none');
+    } else {
+        document.getElementById('enforce-mfa-toggle').checked = !!orgData.enforceMfa;
+    }
+
+    const activeMembers = orgData.members.filter(m => !m.hasPendingInvitation);
+    document.getElementById('members-subtitle').textContent =
+        `${activeMembers.length} member${activeMembers.length === 1 ? '' : 's'}`;
+
+    renderPendingInvitations(orgData.members.filter(m => m.hasPendingInvitation));
+    renderMembers(activeMembers);
+
+    // ── Enforce MFA toggle ───────────────────────────────────────────────────
+
+    document.getElementById('enforce-mfa-toggle').addEventListener('change', async function () {
+        const checked = this.checked;
+        const feedback = document.getElementById('enforce-mfa-feedback');
+        feedback.classList.add('d-none');
+        try {
+            const r = await apiPatch(`/api/organisations/${org.id}`, { enforceMfa: checked });
+            if (r.ok) {
+                feedback.textContent = checked
+                    ? 'MFA enforcement enabled.'
+                    : 'MFA enforcement disabled.';
+                feedback.className = 'mt-2 text-success';
+                feedback.classList.remove('d-none');
+                setTimeout(() => feedback.classList.add('d-none'), 3000);
+            } else {
+                this.checked = !checked; // revert
+                const body = await r.json().catch(() => ({}));
+                feedback.textContent = body.error || 'Failed to update setting.';
+                feedback.className = 'mt-2 text-danger';
+                feedback.classList.remove('d-none');
+            }
+        } catch {
+            this.checked = !checked;
+            feedback.textContent = 'Could not connect to the server.';
+            feedback.className = 'mt-2 text-danger';
+            feedback.classList.remove('d-none');
+        }
+    });
+
+    // ── Add user ─────────────────────────────────────────────────────────────
+
+    document.getElementById('add-user-btn').addEventListener('click', () => {
+        document.getElementById('add-user-error').classList.add('d-none');
+        ['u-email', 'u-display-name'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('u-sso-only').checked = false;
+        addModal.show();
+    });
+
+    document.getElementById('add-user-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('add-user-spinner');
+        const errorEl = document.getElementById('add-user-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const ssoOnly = document.getElementById('u-sso-only').checked;
+        const email   = document.getElementById('u-email').value.trim();
+        const name    = document.getElementById('u-display-name').value.trim();
+
+        if (!email || !name) {
+            errorEl.textContent = 'Email and display name are required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        const body = { email, displayName: name, ssoOnly };
+
+        try {
+            const r = await apiPost(`/api/organisations/${org.id}/members`, body);
+            if (r.ok || r.status === 201) {
+                addModal.hide();
+                showToast('User added', 'success');
+                await reloadMembers();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to add user.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Remove member ─────────────────────────────────────────────────────────
+
+    document.getElementById('remove-user-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('remove-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/organisations/${org.id}/members/${removeTargetId}`);
+            if (r.ok || r.status === 204) {
+                removeModal.hide();
+                showToast('Member removed', 'success');
+                await reloadMembers();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                showToast(resp.error || 'Failed to remove member', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    window.promptRemoveMember = function (userId, displayName) {
+        removeTargetId = userId;
+        document.getElementById('remove-user-name').textContent = displayName;
+        removeModal.show();
+    };
+
+    // ── Edit member (combined: info + role + tenancy access) ──────────────────
+
+    function setOwnerState(ownerChecked) {
+        const ownerNote = document.getElementById('em-owner-note');
+        const taPanel   = document.getElementById('em-ta-panel');
+        ownerNote.classList.toggle('d-none', !ownerChecked);
+        taPanel.style.opacity = ownerChecked ? '0.5' : '';
+        taPanel.style.pointerEvents = ownerChecked ? 'none' : '';
+        taPanel.querySelectorAll('select').forEach(s => s.disabled = ownerChecked);
+    }
+
+    document.getElementById('em-is-owner').addEventListener('change', function () {
+        setOwnerState(this.checked);
+    });
+
+    window.openEditMember = async function (userId, displayName, isDisabled, isSsoOnly, memberIsOwner) {
+        editTargetId     = userId;
+        emOriginalIsOwner = memberIsOwner;
+        emOriginalRoles  = {};
+
+        document.getElementById('em-user-name').textContent     = displayName;
+        document.getElementById('em-display-name').value        = displayName;
+        document.getElementById('em-disabled').checked          = isDisabled;
+        document.getElementById('em-is-owner').checked          = memberIsOwner;
+        document.getElementById('em-error').classList.add('d-none');
+        document.getElementById('em-reset-result').classList.add('d-none');
+        document.getElementById('em-temp-password').textContent = '';
+        document.getElementById('em-reset-section').style.display = isSsoOnly ? 'none' : '';
+
+        // Reset tenancy panel
+        document.getElementById('em-ta-loading').classList.remove('d-none');
+        document.getElementById('em-ta-error').classList.add('d-none');
+        document.getElementById('em-ta-empty').classList.add('d-none');
+        document.getElementById('em-ta-list').innerHTML = '';
+        setOwnerState(memberIsOwner);
+
+        editMemberModal.show();
+
+        // Load tenancy access asynchronously
+        try {
+            const entries = await apiGet(`/api/organisations/${org.id}/members/${userId}/tenancy-access`);
+            document.getElementById('em-ta-loading').classList.add('d-none');
+
+            if (!entries || entries.length === 0) {
+                document.getElementById('em-ta-empty').classList.remove('d-none');
+            } else {
+                entries.forEach(e => { emOriginalRoles[e.tenancyId] = e.role ?? 'None'; });
+
+                const currentlyOwner = document.getElementById('em-is-owner').checked;
+                document.getElementById('em-ta-list').innerHTML = entries.map(e => `
+                    <div class="d-flex align-items-center justify-content-between py-2 border-bottom">
+                        <div style="font-size:0.875rem;">${escHtml(e.tenancyName)}</div>
+                        <select class="form-select form-select-sm w-auto" data-tenancy-id="${e.tenancyId}"${currentlyOwner ? ' disabled' : ''}>
+                            <option value="None"${!e.role ? ' selected' : ''}>No access</option>
+                            <option value="Viewer"${e.role === 'Viewer' ? ' selected' : ''}>Viewer</option>
+                            <option value="Editor"${e.role === 'Editor' ? ' selected' : ''}>Editor</option>
+                            <option value="Admin"${e.role === 'Admin' ? ' selected' : ''}>Admin</option>
+                        </select>
+                    </div>`).join('');
+
+                // Re-apply owner state now that selects exist in the DOM
+                setOwnerState(currentlyOwner);
+            }
+        } catch {
+            document.getElementById('em-ta-loading').classList.add('d-none');
+            document.getElementById('em-ta-error').textContent = 'Failed to load tenant access.';
+            document.getElementById('em-ta-error').classList.remove('d-none');
+        }
+    };
+
+    document.getElementById('em-reset-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('em-reset-spinner');
+        const errorEl = document.getElementById('em-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+        document.getElementById('em-reset-result').classList.add('d-none');
+
+        try {
+            const r = await apiPatch(`/api/organisations/${org.id}/members/${editTargetId}`, { resetPassword: true });
+            if (r.ok) {
+                const data = await r.json();
+                document.getElementById('em-temp-password').textContent = data.temporaryPassword;
+                document.getElementById('em-reset-result').classList.remove('d-none');
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to reset password.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('em-save-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('em-save-spinner');
+        const errorEl = document.getElementById('em-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const displayName = document.getElementById('em-display-name').value.trim();
+        const isDisabled  = document.getElementById('em-disabled').checked;
+        const newIsOwner  = document.getElementById('em-is-owner').checked;
+
+        if (!displayName) {
+            errorEl.textContent = 'Display name is required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        try {
+            // Save basic member info
+            const r1 = await apiPatch(`/api/organisations/${org.id}/members/${editTargetId}`, { displayName, isDisabled });
+            if (!r1.ok) {
+                const resp = await r1.json().catch(() => ({}));
+                throw new Error(resp.error || 'Failed to update user.');
+            }
+
+            // Update role if changed
+            if (newIsOwner !== emOriginalIsOwner) {
+                const r2 = await apiPatch(`/api/organisations/${org.id}/members/${editTargetId}/role`, { isOwner: newIsOwner });
+                if (!r2.ok && r2.status !== 204) {
+                    const resp = await r2.json().catch(() => ({}));
+                    throw new Error(resp.error || 'Failed to update role.');
+                }
+            }
+
+            // Save tenancy access (only relevant when not an owner)
+            if (!newIsOwner) {
+                const selects = document.querySelectorAll('#em-ta-list select[data-tenancy-id]');
+                for (const sel of selects) {
+                    const tenancyId = sel.dataset.tenancyId;
+                    const newRole   = sel.value;
+                    if (newRole !== (emOriginalRoles[tenancyId] ?? 'None')) {
+                        let r;
+                        if (newRole === 'None') {
+                            r = await apiDelete(`/api/organisations/${org.id}/tenancies/${tenancyId}/access/${editTargetId}`);
+                        } else {
+                            r = await apiPost(`/api/organisations/${org.id}/tenancies/${tenancyId}/access`, { userId: editTargetId, role: newRole });
+                        }
+                        if (!r.ok && r.status !== 204) {
+                            const resp = await r.json().catch(() => ({}));
+                            throw new Error(resp.error || `Failed to update access for tenancy ${tenancyId}.`);
+                        }
+                    }
+                }
+            }
+
+            editMemberModal.hide();
+            showToast('User updated', 'success');
+            await reloadMembers();
+        } catch (err) {
+            errorEl.textContent = err.message || 'Failed to save changes.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    async function reloadMembers() {
+        try {
+            orgData = await apiGet(`/api/organisations/${org.id}`);
+            const activeMembers = orgData.members.filter(m => !m.hasPendingInvitation);
+            document.getElementById('members-subtitle').textContent =
+                `${activeMembers.length} member${activeMembers.length === 1 ? '' : 's'}`;
+            renderPendingInvitations(orgData.members.filter(m => m.hasPendingInvitation));
+            renderMembers(activeMembers);
+        } catch {
+            showToast('Failed to reload members', 'error');
+        }
+    }
+
+    function renderPendingInvitations(pending) {
+        const section = document.getElementById('pending-section');
+        const tbody   = document.getElementById('pending-tbody');
+        if (!isOwner || pending.length === 0) {
+            section.classList.add('d-none');
+            return;
+        }
+        section.classList.remove('d-none');
+        tbody.innerHTML = pending.map(m => {
+            const escapedName = escHtml(m.displayName || m.email).replace(/'/g, "\\'");
+            return `<tr>
+                <td>
+                    <div class="fw-medium">${escHtml(m.displayName)}</div>
+                    <div style="font-size:0.8125rem;color:#6b7280;">${escHtml(m.email)}</div>
+                </td>
+                <td style="font-size:0.875rem;">${formatDate(m.joinedAt)}</td>
+                <td class="text-end">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary btn-sm-icon" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" onclick="resendInvitation('${m.userId}', '${escapedName}');return false;">
+                                <i class="bi bi-envelope me-2"></i>Resend invitation
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-danger" href="#" onclick="promptRemoveMember('${m.userId}', '${escapedName}');return false;">
+                                <i class="bi bi-x-circle me-2"></i>Revoke invitation
+                            </a></li>
+                        </ul>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    window.resendInvitation = async function (userId, displayName) {
+        try {
+            const r = await apiPost(`/api/organisations/${org.id}/members/${userId}/resend-invitation`, {});
+            if (r.ok || r.status === 204) {
+                showToast(`Invitation resent to ${displayName}`, 'success');
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                showToast(resp.error || 'Failed to resend invitation', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        }
+    };
+
+    function renderMembers(members) {
+        const tbody = document.getElementById('members-tbody');
+        if (members.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><i class="bi bi-people"></i><p>No members.</p></div></td></tr>';
+            return;
+        }
+        tbody.innerHTML = members.map(m => {
+            const roleBadge = m.isOwner
+                ? '<span class="badge bg-primary bg-opacity-10 text-primary" style="font-size:0.75rem;">Owner</span>'
+                : '<span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;">Member</span>';
+            const accountBadge = m.isDisabled
+                ? '<span class="badge bg-danger bg-opacity-10 text-danger" style="font-size:0.75rem;">Disabled</span>'
+                : (m.accountType === 'SsoOnly')
+                    ? '<span class="badge bg-info bg-opacity-10 text-info" style="font-size:0.75rem;">SSO only</span>'
+                    : (m.mfaEnabled
+                        ? '<span class="badge bg-success bg-opacity-10 text-success" style="font-size:0.75rem;">Local · MFA</span>'
+                        : '<span class="badge bg-light text-secondary border" style="font-size:0.75rem;">Local</span>');
+            const isSelf      = m.userId === currentUser.id;
+            const canRemove   = isOwner && !(isSelf && m.isOwner);
+            const escapedName = escHtml(m.displayName || m.email).replace(/'/g, "\\'");
+            const isSsoOnly   = m.accountType === 'SsoOnly';
+
+            const lastSeenText = m.lastSeenAt
+                ? `<span title="${new Date(m.lastSeenAt).toLocaleString()}">${formatDate(m.lastSeenAt)}</span>`
+                : '<span class="text-muted" style="font-size:0.8125rem;">Never</span>';
+
+            const editItem = isOwner && !isSelf
+                ? `<li><a class="dropdown-item" href="#" onclick="openEditMember('${m.userId}', '${escapedName}', ${!!m.isDisabled}, ${isSsoOnly}, ${!!m.isOwner});return false;">
+                       <i class="bi bi-pencil me-2"></i>Edit
+                   </a></li>`
+                : '';
+
+            const removeItem = canRemove
+                ? `${editItem ? '<li><hr class="dropdown-divider"></li>' : ''}
+                   <li><a class="dropdown-item text-danger" href="#" onclick="promptRemoveMember('${m.userId}', '${escapedName}');return false;">
+                       <i class="bi bi-person-dash me-2"></i>Remove
+                   </a></li>`
+                : '';
+
+            const menuItems  = editItem + removeItem;
+            const actionsMenu = menuItems
+                ? `<div class="dropdown">
+                       <button class="btn btn-sm btn-outline-secondary btn-sm-icon" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                           <i class="bi bi-three-dots-vertical"></i>
+                       </button>
+                       <ul class="dropdown-menu dropdown-menu-end">${menuItems}</ul>
+                   </div>`
+                : '';
+
+            const selfLabel = isSelf ? ' <span class="text-muted" style="font-size:0.75rem;">(you)</span>' : '';
+            return `<tr>
+                <td>
+                    <div class="fw-medium">${escHtml(m.displayName)}${selfLabel}</div>
+                    <div style="font-size:0.8125rem;color:#6b7280;">${escHtml(m.email)}</div>
+                </td>
+                <td>${accountBadge}</td>
+                <td>${roleBadge}</td>
+                <td style="font-size:0.875rem;">${formatDate(m.joinedAt)}</td>
+                <td style="font-size:0.875rem;">${lastSeenText}</td>
+                <td class="text-end">${actionsMenu}</td>
+            </tr>`;
+        }).join('');
+    }
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

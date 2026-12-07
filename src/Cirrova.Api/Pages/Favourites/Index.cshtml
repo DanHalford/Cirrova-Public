@@ -1,0 +1,145 @@
+@page "/favourites"
+@{
+    ViewData["Title"] = "Favourites";
+}
+
+<div class="page-header d-flex align-items-center justify-content-between mb-4">
+    <h1 style="font-size:1.375rem;">Favourites</h1>
+</div>
+
+<div id="favourites-container">
+    <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    try {
+        const favourites = await apiGet('/api/favourites');
+        renderFavourites(favourites);
+    } catch (e) {
+        document.getElementById('favourites-container').innerHTML =
+            '<p class="text-danger">Failed to load favourites.</p>';
+    }
+
+    function renderFavourites(items) {
+        const container = document.getElementById('favourites-container');
+
+        if (!items || items.length === 0) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <i class="bi bi-star"></i>
+                    <p>No favourites yet. Star a resource, resource group, or subscription to add it here.</p>
+                </div>`;
+            return;
+        }
+
+        const groups = { Resource: [], ResourceGroup: [], Subscription: [] };
+        for (const f of items) {
+            if (groups[f.type]) groups[f.type].push(f);
+        }
+
+        const sections = [
+            { key: 'Subscription', label: 'Subscriptions',    icon: 'bi-layers' },
+            { key: 'ResourceGroup', label: 'Resource Groups',  icon: 'bi-folder2' },
+            { key: 'Resource',      label: 'Resources',        icon: 'bi-server' },
+        ];
+
+        container.innerHTML = sections
+            .filter(s => groups[s.key].length > 0)
+            .map(s => renderSection(s, groups[s.key]))
+            .join('');
+    }
+
+    function renderSection(section, items) {
+        const rows = items.map(f => renderRow(section.key, f)).join('');
+        return `
+            <div class="data-table-wrapper mb-4">
+                <div class="px-3 pt-3 pb-2 d-flex align-items-center gap-2"
+                     style="font-size:0.8125rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#9ca3af;">
+                    <i class="bi ${escHtml(section.icon)}"></i>
+                    ${escHtml(section.label)}
+                </div>
+                <div class="table-responsive">
+                    <table class="table">
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>
+            </div>`;
+    }
+
+    function renderRow(type, f) {
+        const href  = buildHref(type, f.itemKey, f.displayName, f.resourceId);
+        const label = f.displayName || f.itemKey;
+        const meta  = buildMeta(type, f.itemKey);
+        return `
+            <tr>
+                <td>
+                    <a href="${escHtml(href)}" class="table-link fw-medium">${escHtml(label)}</a>
+                    ${meta ? `<div style="font-size:0.75rem;color:#9ca3af;font-family:monospace;">${escHtml(meta)}</div>` : ''}
+                </td>
+                <td class="text-end" style="white-space:nowrap;width:1%;">
+                    <button class="btn btn-sm btn-outline-danger" onclick="removeFavourite('${escHtml(f.id)}', this)" title="Remove favourite">
+                        <i class="bi bi-star-fill"></i>
+                    </button>
+                </td>
+            </tr>`;
+    }
+
+    function buildHref(type, itemKey, displayName, resourceId) {
+        if (type === 'Subscription') return `/subscriptions/${encodeURIComponent(itemKey)}`;
+        if (type === 'Resource')     return resourceId ? `/resources/${encodeURIComponent(resourceId)}` : '#';
+        if (type === 'ResourceGroup') {
+            // ItemKey is "{subscriptionId}::{rgName}" or just "{rgName}"
+            const sep = itemKey.indexOf('::');
+            if (sep !== -1) {
+                const subId = itemKey.slice(0, sep);
+                const rg    = itemKey.slice(sep + 2);
+                return `/resource-groups/${encodeURIComponent(rg)}?subscriptionId=${encodeURIComponent(subId)}`;
+            }
+            return `/resource-groups/${encodeURIComponent(itemKey)}`;
+        }
+        return '#';
+    }
+
+    function buildMeta(type, itemKey) {
+        if (type === 'ResourceGroup') {
+            const sep = itemKey.indexOf('::');
+            if (sep !== -1) return itemKey.slice(0, sep);
+        }
+        if (type === 'Resource' && itemKey.startsWith('/')) return itemKey;
+        return null;
+    }
+});
+
+window.removeFavourite = async function (id, btn) {
+    const r = await apiDelete(`/api/favourites/${id}`);
+    if (r.ok || r.status === 404) {
+        const row = btn.closest('tr');
+        const tbody = row.parentElement;
+        row.remove();
+        if (tbody.querySelectorAll('tr').length === 0) {
+            const wrapper = tbody.closest('.data-table-wrapper');
+            wrapper?.remove();
+        }
+        // If no sections remain, show empty state
+        const container = document.getElementById('favourites-container');
+        if (!container.querySelector('.data-table-wrapper')) {
+            container.innerHTML = `
+                <div class="empty-state">
+                    <i class="bi bi-star"></i>
+                    <p>No favourites yet. Star a resource, resource group, or subscription to add it here.</p>
+                </div>`;
+        }
+        showToast('Removed from favourites', 'info');
+    }
+};
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

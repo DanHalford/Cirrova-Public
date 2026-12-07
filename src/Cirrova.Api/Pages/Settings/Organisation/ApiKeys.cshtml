@@ -1,0 +1,286 @@
+@page "/org-settings/api-keys"
+@{
+    ViewData["Title"] = "Organisation — API Keys";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>API keys</h1>
+                <div class="text-muted">Manage API keys for programmatic access</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="create-key-btn">
+                <i class="bi bi-plus-lg me-1"></i>Create key
+            </button>
+        </div>
+
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Prefix</th>
+                            <th>Created</th>
+                            <th>Expires</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="keys-tbody">
+                        <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Create key modal -->
+<div class="modal fade" id="createKeyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Create API key</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="new-key-reveal" class="d-none">
+                    <div class="alert alert-warning mb-3" style="font-size:0.875rem;">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                        Copy this key now — it will not be shown again.
+                    </div>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <code class="flex-grow-1 p-2 bg-light rounded" id="new-key-value" style="font-size:0.875rem;word-break:break-all;"></code>
+                        <button class="btn btn-sm btn-outline-secondary" id="copy-key-btn" title="Copy">
+                            <i class="bi bi-copy"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="create-key-form">
+                    <div id="create-key-error" class="alert alert-danger d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label">Key name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="key-name" placeholder="e.g. CI pipeline" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Expires <span class="text-muted">(optional)</span></label>
+                        <input type="datetime-local" class="form-control" id="key-expires" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" id="create-key-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="create-key-confirm">
+                    <span id="create-key-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Create key
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Revoke confirm modal -->
+<div class="modal fade" id="revokeKeyModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Revoke key</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                Revoke key <strong id="revoke-key-name"></strong>? Any applications using it will stop working immediately.
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="revoke-key-confirm">
+                    <span id="revoke-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Revoke
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    try {
+        const orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        if (!me?.isOwner) {
+            document.getElementById('access-denied').classList.remove('d-none');
+            return;
+        }
+        document.getElementById('org-layout').classList.remove('d-none');
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    let revokeTargetId = null;
+    const createModal  = new bootstrap.Modal(document.getElementById('createKeyModal'));
+    const revokeModal  = new bootstrap.Modal(document.getElementById('revokeKeyModal'));
+
+    await loadKeys();
+
+    document.getElementById('createKeyModal').addEventListener('hidden.bs.modal', resetCreateForm);
+
+    document.getElementById('create-key-btn').addEventListener('click', () => {
+        resetCreateForm();
+        createModal.show();
+    });
+
+    document.getElementById('copy-key-btn').addEventListener('click', function () {
+        const val = document.getElementById('new-key-value').textContent;
+        navigator.clipboard.writeText(val).then(() => {
+            this.innerHTML = '<i class="bi bi-check2"></i>';
+            setTimeout(() => this.innerHTML = '<i class="bi bi-copy"></i>', 2000);
+        });
+    });
+
+    document.getElementById('create-key-confirm').addEventListener('click', handleCreateKey);
+
+    async function handleCreateKey() {
+        const btn     = document.getElementById('create-key-confirm');
+        const spinner = document.getElementById('create-key-spinner');
+        const errorEl = document.getElementById('create-key-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const name      = document.getElementById('key-name').value.trim();
+        const expiresRaw = document.getElementById('key-expires').value;
+
+        if (!name) {
+            errorEl.textContent = 'Key name is required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        const body = { name, expiresAt: expiresRaw ? new Date(expiresRaw).toISOString() : null };
+
+        try {
+            const r = await apiPost('/api/auth/api-keys', body);
+            if (r.ok || r.status === 201) {
+                const data = await r.json();
+                document.getElementById('new-key-value').textContent = data.rawKey || data.key || '';
+                document.getElementById('new-key-reveal').classList.remove('d-none');
+                document.getElementById('create-key-form').classList.add('d-none');
+                document.getElementById('create-key-footer').innerHTML =
+                    '<button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>';
+                await loadKeys();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to create key.';
+                errorEl.classList.remove('d-none');
+                btn.disabled = false;
+                spinner.classList.add('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    }
+
+    document.getElementById('revoke-key-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('revoke-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/auth/api-keys/${revokeTargetId}`);
+            if (r.ok || r.status === 204) {
+                revokeModal.hide();
+                showToast('Key revoked', 'success');
+                await loadKeys();
+            } else {
+                showToast('Failed to revoke key', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    async function loadKeys() {
+        const tbody = document.getElementById('keys-tbody');
+        try {
+            const keys = await apiGet('/api/auth/api-keys');
+            if (keys.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><i class="bi bi-key"></i><p>No API keys yet.</p></div></td></tr>';
+                return;
+            }
+            tbody.innerHTML = keys.map(k => {
+                const expired    = k.expiresAt && new Date(k.expiresAt) < new Date();
+                const expiryHtml = k.expiresAt
+                    ? `<span class="${expired ? 'text-danger' : ''}">${formatDate(k.expiresAt)}${expired ? ' <span class="badge bg-danger-subtle text-danger" style="font-size:0.7rem;">Expired</span>' : ''}</span>`
+                    : '<span class="text-muted">Never</span>';
+                return `<tr>
+                    <td class="fw-medium">${escHtml(k.name)}</td>
+                    <td><code class="text-muted" style="font-size:0.8125rem;">${escHtml(k.keyPrefix)}…</code></td>
+                    <td>${formatDate(k.createdAt)}</td>
+                    <td>${expiryHtml}</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-danger btn-sm-icon" title="Revoke"
+                            onclick="promptRevoke('${k.id}', '${escHtml(k.name).replace(/'/g,"\\'")}')">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </td>
+                </tr>`;
+            }).join('');
+        } catch {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-danger text-center p-3">Failed to load API keys.</td></tr>';
+        }
+    }
+
+    function resetCreateForm() {
+        document.getElementById('key-name').value = '';
+        document.getElementById('key-expires').value = '';
+        document.getElementById('create-key-error').classList.add('d-none');
+        document.getElementById('new-key-reveal').classList.add('d-none');
+        document.getElementById('create-key-form').classList.remove('d-none');
+        document.getElementById('create-key-footer').innerHTML = `
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="create-key-confirm">
+                <span id="create-key-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                Create key
+            </button>`;
+        document.getElementById('create-key-confirm').addEventListener('click', handleCreateKey);
+    }
+
+    window.promptRevoke = function (id, name) {
+        revokeTargetId = id;
+        document.getElementById('revoke-key-name').textContent = name;
+        revokeModal.show();
+    };
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

@@ -1,0 +1,965 @@
+@page "/org-settings/alerting"
+@{
+    ViewData["Title"] = "Organisation — Alerting";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page. Alerting configuration requires a Control licence and organisation admin access.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>Alerting</h1>
+                <div class="text-muted">Manage delivery channels and alert rules for your organisation</div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <ul class="nav nav-tabs mb-4" id="alerting-tabs">
+            <li class="nav-item">
+                <a class="nav-link active" id="tab-channels" href="#" data-tab="channels">
+                    <i class="bi bi-bell me-1"></i>Channels
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" id="tab-rules" href="#" data-tab="rules">
+                    <i class="bi bi-funnel me-1"></i>Rules
+                </a>
+            </li>
+        </ul>
+
+        <!-- ── CHANNELS TAB ─────────────────────────────────────────────── -->
+        <div id="pane-channels">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="text-muted" style="font-size:0.875rem;">
+                    Named delivery endpoints that alert rules send notifications to.
+                </div>
+                <button class="btn btn-primary btn-sm" id="add-channel-btn">
+                    <i class="bi bi-plus-lg me-1"></i>Add channel
+                </button>
+            </div>
+
+            <div class="data-table-wrapper">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="channels-tbody">
+                            <tr><td colspan="4" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── RULES TAB ────────────────────────────────────────────────── -->
+        <div id="pane-rules" class="d-none">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="text-muted" style="font-size:0.875rem;">
+                    Rules match platform events to delivery channels. A rule fires when an event matches its scope.
+                </div>
+                <button class="btn btn-primary btn-sm" id="add-rule-btn">
+                    <i class="bi bi-plus-lg me-1"></i>Add rule
+                </button>
+            </div>
+
+            <div class="data-table-wrapper">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Event</th>
+                                <th>Channels</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="rules-tbody">
+                            <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- ── CHANNEL MODAL ───────────────────────────────────────────────────────── -->
+<div class="modal fade" id="channelModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="channel-modal-title">Add channel</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label fw-medium">Channel name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="ch-name" placeholder="e.g. Finance team Slack" maxlength="200" />
+                </div>
+                <div class="mb-3" id="ch-type-row">
+                    <label class="form-label fw-medium">Type <span class="text-danger">*</span></label>
+                    <select class="form-select" id="ch-type">
+                        <option value="Email">Email</option>
+                        <option value="Teams">Microsoft Teams</option>
+                        <option value="Slack">Slack</option>
+                        <option value="Webhook">Custom webhook</option>
+                    </select>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="ch-enabled" checked />
+                    <label class="form-check-label" for="ch-enabled">Enabled</label>
+                </div>
+
+                <!-- Email config -->
+                <div id="cfg-email" class="d-none">
+                    <label class="form-label fw-medium">Recipients</label>
+                    <div id="email-recipients-list" class="mb-2"></div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="add-recipient-btn">
+                        <i class="bi bi-plus-lg me-1"></i>Add recipient
+                    </button>
+                </div>
+
+                <!-- Teams / Slack config -->
+                <div id="cfg-webhook-simple" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Incoming webhook URL <span class="text-danger">*</span></label>
+                        <input type="url" class="form-control font-monospace" id="ch-webhook-url" placeholder="https://" />
+                    </div>
+                </div>
+
+                <!-- Custom webhook config -->
+                <div id="cfg-webhook-custom" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Endpoint URL <span class="text-danger">*</span></label>
+                        <input type="url" class="form-control font-monospace" id="ch-url" placeholder="https://" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Signing key <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control font-monospace" id="ch-signing-key" placeholder="Secret used to sign the X-Cirrova-Signature header" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Custom headers <span class="text-muted fw-normal">(optional)</span></label>
+                        <div id="custom-headers-list" class="mb-2"></div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="add-header-btn">
+                            <i class="bi bi-plus-lg me-1"></i>Add header
+                        </button>
+                    </div>
+                </div>
+
+                <div id="ch-error" class="alert alert-danger d-none mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="save-channel-btn">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── RULE MODAL ──────────────────────────────────────────────────────────── -->
+<div class="modal fade" id="ruleModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rule-modal-title">Add rule</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label fw-medium">Rule name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="rl-name" placeholder="e.g. FinTech anomalies → Finance Slack" maxlength="200" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-medium">Event type <span class="text-danger">*</span></label>
+                    <select class="form-select" id="rl-event-type">
+                        <option value="AnomalyDetected">Anomaly detected</option>
+                        <option value="AnomalyResolved">Anomaly resolved</option>
+                        <option value="BudgetBreached">Budget threshold crossed</option>
+                        <option value="SnapshotFailed">Snapshot failed</option>
+                        <option value="InsightRaised">New insight raised</option>
+                    </select>
+                    <div class="form-text">The type of event that will trigger this rule.</div>
+                </div>
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" id="rl-enabled" checked />
+                    <label class="form-check-label" for="rl-enabled">Enabled</label>
+                </div>
+
+                <!-- Scope section — shown/hidden per event type -->
+                <h6 class="fw-semibold mb-3" style="font-size:0.875rem;letter-spacing:0.03em;text-transform:uppercase;color:#6c757d;">Scope <span class="text-muted fw-normal text-lowercase" style="font-size:0.8rem;">(leave empty to match all)</span></h6>
+
+                <!-- Anomaly / Insight scope -->
+                <div id="scope-anomaly">
+                    <div class="mb-3">
+                        <label class="form-label fw-medium" style="font-size:0.875rem;">Tenants</label>
+                        <select class="form-select" id="rl-tenancy-ids" multiple size="4">
+                        </select>
+                        <div class="form-text" id="scope-anomaly-tenancy-help">Only anomalies from the selected tenants will match. Leave empty for all tenants.</div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-medium" style="font-size:0.875rem;">Subscription IDs</label>
+                            <textarea class="form-control font-monospace" id="rl-subscription-ids" rows="3" placeholder="One ARM subscription ID per line"></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-medium" style="font-size:0.875rem;">Resource group names</label>
+                            <textarea class="form-control" id="rl-rg-names" rows="3" placeholder="One resource group name per line"></textarea>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium" style="font-size:0.875rem;">Tag filters</label>
+                        <div id="tag-filters-list" class="mb-2"></div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="add-tag-filter-btn">
+                            <i class="bi bi-plus-lg me-1"></i>Add tag filter
+                        </button>
+                        <div class="form-text">Resources must carry all specified tags (value is optional — leave empty to match any value).</div>
+                    </div>
+                </div>
+
+                <!-- Budget scope -->
+                <div id="scope-budget" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label fw-medium" style="font-size:0.875rem;">Budgets</label>
+                        <select class="form-select" id="rl-budget-ids" multiple size="5">
+                        </select>
+                        <div class="form-text">Only threshold crossings on the selected budgets will match. Leave empty for all budgets.</div>
+                    </div>
+                </div>
+
+                <!-- Snapshot scope -->
+                <div id="scope-snapshot" class="d-none">
+                    <div class="mb-3">
+                        <label class="form-label fw-medium" style="font-size:0.875rem;">Tenants</label>
+                        <select class="form-select" id="rl-snapshot-tenancy-ids" multiple size="4">
+                        </select>
+                        <div class="form-text">Only snapshot failures for the selected tenants will match. Leave empty for all tenants.</div>
+                    </div>
+                </div>
+
+                <h6 class="fw-semibold mb-3 mt-4" style="font-size:0.875rem;letter-spacing:0.03em;text-transform:uppercase;color:#6c757d;">Delivery channels <span class="text-danger">*</span></h6>
+                <div id="rl-channels-list" class="mb-2"></div>
+                <div class="form-text mb-3">Select the channels that will receive notifications when this rule matches.</div>
+
+                <div id="rl-error" class="alert alert-danger d-none mt-3"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="save-rule-btn">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── DELIVERIES MODAL ────────────────────────────────────────────────────── -->
+<div class="modal fade" id="deliveriesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deliveries-modal-title">Delivery history</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Time</th>
+                                <th>Channel</th>
+                                <th>Event</th>
+                                <th>Status</th>
+                                <th>Detail</th>
+                            </tr>
+                        </thead>
+                        <tbody id="deliveries-tbody">
+                            <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── RULE TEST MODAL ─────────────────────────────────────────────────────── -->
+<div class="modal fade" id="ruleTestModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rule-test-modal-title">Test rule</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="rule-test-body">
+                <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── DELETE CONFIRM MODAL ───────────────────────────────────────────────── -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p id="delete-confirm-text">Are you sure?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="confirm-delete-btn">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+
+    const EVENT_TYPE_LABELS = {
+        AnomalyDetected: 'Anomaly detected',
+        AnomalyResolved: 'Anomaly resolved',
+        BudgetBreached:  'Budget threshold crossed',
+        SnapshotFailed:  'Snapshot failed',
+        InsightRaised:   'New insight raised',
+    };
+
+    const CHANNEL_TYPE_LABELS = {
+        Email:   'Email',
+        Teams:   'Microsoft Teams',
+        Slack:   'Slack',
+        Webhook: 'Custom webhook',
+    };
+
+    const CHANNEL_TYPE_ICONS = {
+        Email:   'bi-envelope',
+        Teams:   'bi-microsoft-teams',
+        Slack:   'bi-slack',
+        Webhook: 'bi-link-45deg',
+    };
+
+    let allChannels = [];
+    let allTenancies = [];
+    let allBudgets = [];
+    let editingChannelId = null;
+    let editingRuleId = null;
+    let pendingDeleteFn = null;
+
+    let channelModal, ruleModal, deliveriesModal, ruleTestModal, deleteModal;
+
+    // ── Tab switching ──────────────────────────────────────────────────────
+    document.querySelectorAll('[data-tab]').forEach(el => {
+        el.addEventListener('click', e => {
+            e.preventDefault();
+            const tab = el.dataset.tab;
+            document.querySelectorAll('[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+            document.getElementById('pane-channels').classList.toggle('d-none', tab !== 'channels');
+            document.getElementById('pane-rules').classList.toggle('d-none', tab !== 'rules');
+        });
+    });
+
+    // ── Initialise ─────────────────────────────────────────────────────────
+    document.addEventListener('DOMContentLoaded', async () => {
+        channelModal    = new bootstrap.Modal(document.getElementById('channelModal'));
+        ruleModal       = new bootstrap.Modal(document.getElementById('ruleModal'));
+        deliveriesModal = new bootstrap.Modal(document.getElementById('deliveriesModal'));
+        ruleTestModal   = new bootstrap.Modal(document.getElementById('ruleTestModal'));
+        deleteModal     = new bootstrap.Modal(document.getElementById('deleteModal'));
+
+        const org = getCurrentOrg();
+        const user = getCurrentUser();
+        if (!org || !user) {
+            showAccessDenied(); return;
+        }
+        try {
+            const orgData = await apiGet(`/api/organisations/${org.id}`);
+            const me = orgData.members?.find(m => m.userId === user.id);
+            if (!me?.isOwner) { showAccessDenied(); return; }
+        } catch { showAccessDenied(); return; }
+
+        document.getElementById('org-layout').classList.remove('d-none');
+
+        await Promise.all([loadChannels(), loadTenancies(), loadBudgets()]);
+        await loadRules();
+
+        wireChannelEvents();
+        wireRuleEvents();
+    });
+
+    function showAccessDenied() {
+        document.getElementById('access-denied').classList.remove('d-none');
+    }
+
+    // ── Data loaders ───────────────────────────────────────────────────────
+    async function loadChannels() {
+        try {
+            allChannels = await apiGet('/api/alert-channels');
+        } catch (e) {
+            if (e.status === 403) { showAccessDenied(); return; }
+            allChannels = [];
+        }
+        renderChannels();
+    }
+
+    async function loadRules() {
+        try {
+            const rules = await apiGet('/api/alert-rules');
+            renderRules(rules);
+        } catch {
+            document.getElementById('rules-tbody').innerHTML =
+                '<tr><td colspan="5" class="text-muted text-center py-3">Failed to load rules.</td></tr>';
+        }
+    }
+
+    async function loadTenancies() {
+        try {
+            const data = await apiGet('/api/tenancies');
+            allTenancies = data.items ?? data ?? [];
+        } catch { allTenancies = []; }
+    }
+
+    async function loadBudgets() {
+        try {
+            const data = await apiGet('/api/budgets?take=200');
+            allBudgets = data.items ?? [];
+        } catch { allBudgets = []; }
+    }
+
+    // ── Channel rendering ──────────────────────────────────────────────────
+    function renderChannels() {
+        const tbody = document.getElementById('channels-tbody');
+        if (allChannels.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center py-3">No channels configured. Add your first channel above.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = allChannels.map(c => `
+            <tr>
+                <td>
+                    <i class="bi ${CHANNEL_TYPE_ICONS[c.type] ?? 'bi-bell'} me-2 text-muted"></i>
+                    <a href="#" class="fw-medium text-body text-decoration-none" onclick="editChannel('${c.id}');return false;">${esc(c.name)}</a>
+                </td>
+                <td>${esc(CHANNEL_TYPE_LABELS[c.type] ?? c.type)}</td>
+                <td>${c.isEnabled
+                    ? '<span class="badge bg-success-subtle text-success">Enabled</span>'
+                    : '<span class="badge bg-secondary-subtle text-secondary">Disabled</span>'}</td>
+                <td class="text-end">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" style="padding:2px 7px;">
+                            <i class="bi bi-three-dots"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" onclick="editChannel('${c.id}');return false;"><i class="bi bi-pencil me-2"></i>Edit</a></li>
+                            <li><a class="dropdown-item" href="#" onclick="testChannel('${c.id}','${esc(c.name)}');return false;"><i class="bi bi-send me-2"></i>Send test</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-danger" href="#" onclick="deleteChannel('${c.id}','${esc(c.name)}');return false;"><i class="bi bi-trash3 me-2"></i>Delete</a></li>
+                        </ul>
+                    </div>
+                </td>
+            </tr>`).join('');
+    }
+
+    // ── Rule rendering ─────────────────────────────────────────────────────
+    function renderRules(rules) {
+        const tbody = document.getElementById('rules-tbody');
+        if (rules.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-muted text-center py-3">No rules configured. Add your first rule above.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = rules.map(r => {
+            const channelCount = (r.channelIds ?? []).length;
+            return `
+            <tr>
+                <td><a href="#" class="fw-medium text-body text-decoration-none" onclick="editRule('${r.id}');return false;">${esc(r.name)}</a></td>
+                <td>${esc(EVENT_TYPE_LABELS[r.eventType] ?? r.eventType)}</td>
+                <td>${channelCount} channel${channelCount !== 1 ? 's' : ''}</td>
+                <td>${r.isEnabled
+                    ? '<span class="badge bg-success-subtle text-success">Enabled</span>'
+                    : '<span class="badge bg-secondary-subtle text-secondary">Disabled</span>'}</td>
+                <td class="text-end">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" style="padding:2px 7px;">
+                            <i class="bi bi-three-dots"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" onclick="editRule('${r.id}');return false;"><i class="bi bi-pencil me-2"></i>Edit</a></li>
+                            <li><a class="dropdown-item ${channelCount === 0 ? 'disabled' : ''}" href="#" onclick="testRule('${r.id}','${esc(r.name)}');return false;"><i class="bi bi-send me-2"></i>Send test</a></li>
+                            <li><a class="dropdown-item" href="#" onclick="viewDeliveries('${r.id}','${esc(r.name)}');return false;"><i class="bi bi-clock-history me-2"></i>Delivery history</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-danger" href="#" onclick="deleteRule('${r.id}','${esc(r.name)}');return false;"><i class="bi bi-trash3 me-2"></i>Delete</a></li>
+                        </ul>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    }
+
+    // ── Channel CRUD ───────────────────────────────────────────────────────
+    function wireChannelEvents() {
+        document.getElementById('add-channel-btn').addEventListener('click', () => openChannelModal());
+        document.getElementById('ch-type').addEventListener('change', () => showChannelConfig());
+        document.getElementById('add-recipient-btn').addEventListener('click', () => addRecipientRow());
+        document.getElementById('add-header-btn').addEventListener('click', () => addHeaderRow());
+        document.getElementById('save-channel-btn').addEventListener('click', saveChannel);
+    }
+
+    function openChannelModal(channel = null) {
+        editingChannelId = channel?.id ?? null;
+        document.getElementById('channel-modal-title').textContent = channel ? 'Edit channel' : 'Add channel';
+        document.getElementById('ch-name').value = channel?.name ?? '';
+        document.getElementById('ch-type').value = channel?.type ?? 'Email';
+        document.getElementById('ch-enabled').checked = channel?.isEnabled ?? true;
+        document.getElementById('ch-type-row').style.display = channel ? 'none' : '';
+        document.getElementById('ch-error').classList.add('d-none');
+
+        document.getElementById('email-recipients-list').innerHTML = '';
+        document.getElementById('custom-headers-list').innerHTML = '';
+        document.getElementById('ch-webhook-url').value = '';
+        document.getElementById('ch-url').value = '';
+        document.getElementById('ch-signing-key').value = '';
+
+        if (channel?.config) {
+            const cfg = channel.config;
+            if (channel.type === 'Email') {
+                (cfg.recipients ?? []).forEach(r => addRecipientRow(r.email, r.displayName));
+            } else if (channel.type === 'Teams' || channel.type === 'Slack') {
+                document.getElementById('ch-webhook-url').value = cfg.webhookUrl ?? '';
+            } else if (channel.type === 'Webhook') {
+                document.getElementById('ch-url').value = cfg.url ?? '';
+                document.getElementById('ch-signing-key').value = cfg.signingKey ?? '';
+                Object.entries(cfg.customHeaders ?? {}).forEach(([k, v]) => addHeaderRow(k, v));
+            }
+        }
+
+        showChannelConfig(channel?.type);
+        channelModal.show();
+    }
+
+    function showChannelConfig(type) {
+        const t = type ?? document.getElementById('ch-type').value;
+        document.getElementById('cfg-email').classList.toggle('d-none', t !== 'Email');
+        document.getElementById('cfg-webhook-simple').classList.toggle('d-none', t !== 'Teams' && t !== 'Slack');
+        document.getElementById('cfg-webhook-custom').classList.toggle('d-none', t !== 'Webhook');
+    }
+
+    function addRecipientRow(email = '', displayName = '') {
+        const row = document.createElement('div');
+        row.className = 'd-flex gap-2 mb-2 align-items-center';
+        row.innerHTML = `
+            <input type="email" class="form-control form-control-sm" placeholder="email@example.com" value="${esc(email)}" />
+            <input type="text" class="form-control form-control-sm" placeholder="Display name (optional)" value="${esc(displayName)}" />
+            <button type="button" class="btn btn-link btn-sm text-danger p-0 flex-shrink-0" onclick="this.closest('div').remove()">
+                <i class="bi bi-x-lg"></i>
+            </button>`;
+        document.getElementById('email-recipients-list').appendChild(row);
+    }
+
+    function addHeaderRow(key = '', value = '') {
+        const row = document.createElement('div');
+        row.className = 'd-flex gap-2 mb-2 align-items-center';
+        row.innerHTML = `
+            <input type="text" class="form-control form-control-sm font-monospace" placeholder="Header name" value="${esc(key)}" />
+            <input type="text" class="form-control form-control-sm font-monospace" placeholder="Value" value="${esc(value)}" />
+            <button type="button" class="btn btn-link btn-sm text-danger p-0 flex-shrink-0" onclick="this.closest('div').remove()">
+                <i class="bi bi-x-lg"></i>
+            </button>`;
+        document.getElementById('custom-headers-list').appendChild(row);
+    }
+
+    async function saveChannel() {
+        const name    = document.getElementById('ch-name').value.trim();
+        const type    = editingChannelId
+            ? allChannels.find(c => c.id === editingChannelId)?.type
+            : document.getElementById('ch-type').value;
+        const enabled = document.getElementById('ch-enabled').checked;
+        const errEl   = document.getElementById('ch-error');
+        errEl.classList.add('d-none');
+
+        if (!name) { showChannelError('Name is required.'); return; }
+
+        let config = null;
+        if (type === 'Email') {
+            const rows = document.getElementById('email-recipients-list').querySelectorAll('div');
+            const recipients = [];
+            for (const row of rows) {
+                const [emailInput, nameInput] = row.querySelectorAll('input');
+                if (emailInput.value.trim())
+                    recipients.push({ email: emailInput.value.trim(), displayName: nameInput.value.trim() || null });
+            }
+            if (recipients.length === 0) { showChannelError('At least one recipient is required.'); return; }
+            config = { recipients };
+        } else if (type === 'Teams' || type === 'Slack') {
+            const url = document.getElementById('ch-webhook-url').value.trim();
+            if (!url) { showChannelError('Webhook URL is required.'); return; }
+            config = { webhookUrl: url };
+        } else if (type === 'Webhook') {
+            const url = document.getElementById('ch-url').value.trim();
+            if (!url) { showChannelError('Endpoint URL is required.'); return; }
+            const signingKey = document.getElementById('ch-signing-key').value.trim() || null;
+            const headers = {};
+            document.getElementById('custom-headers-list').querySelectorAll('div').forEach(row => {
+                const [k, v] = row.querySelectorAll('input');
+                if (k.value.trim()) headers[k.value.trim()] = v.value.trim();
+            });
+            config = { url, signingKey, customHeaders: Object.keys(headers).length ? headers : null };
+        }
+
+        try {
+            if (editingChannelId) {
+                await apiPut(`/api/alert-channels/${editingChannelId}`, { name, config, isEnabled: enabled });
+            } else {
+                await apiPost('/api/alert-channels', { name, type, config, isEnabled: enabled });
+            }
+            channelModal.hide();
+            await loadChannels();
+        } catch (e) {
+            showChannelError(e.detail ?? e.message ?? 'Save failed.');
+        }
+    }
+
+    function showChannelError(msg) {
+        const el = document.getElementById('ch-error');
+        el.textContent = msg;
+        el.classList.remove('d-none');
+    }
+
+    window.editChannel = async (id) => {
+        const channel = allChannels.find(c => c.id === id);
+        if (channel) openChannelModal(channel);
+    };
+
+    window.testChannel = async (id, name) => {
+        try {
+            await apiPost(`/api/alert-channels/${id}/test`, {});
+            showToast(`Test notification sent to "${name}".`, 'success');
+        } catch (e) {
+            showToast(`Test failed: ${e.detail ?? e.message ?? 'Unknown error'}`, 'danger');
+        }
+    };
+
+    window.deleteChannel = (id, name) => {
+        document.getElementById('delete-confirm-text').textContent = `Delete channel "${name}"? This cannot be undone.`;
+        pendingDeleteFn = async () => {
+            await apiDelete(`/api/alert-channels/${id}`);
+            await loadChannels();
+        };
+        deleteModal.show();
+    };
+
+    // ── Rule CRUD ──────────────────────────────────────────────────────────
+    function wireRuleEvents() {
+        document.getElementById('add-rule-btn').addEventListener('click', () => openRuleModal());
+        document.getElementById('rl-event-type').addEventListener('change', updateRuleScope);
+        document.getElementById('add-tag-filter-btn').addEventListener('click', () => addTagFilterRow('', ''));
+        document.getElementById('save-rule-btn').addEventListener('click', saveRule);
+    }
+
+    function openRuleModal(rule = null) {
+        editingRuleId = rule?.id ?? null;
+        document.getElementById('rule-modal-title').textContent = rule ? 'Edit rule' : 'Add rule';
+        document.getElementById('rl-name').value = rule?.name ?? '';
+        document.getElementById('rl-event-type').value = rule?.eventType ?? 'AnomalyDetected';
+        document.getElementById('rl-enabled').checked = rule?.isEnabled ?? true;
+        document.getElementById('rl-error').classList.add('d-none');
+        document.getElementById('tag-filters-list').innerHTML = '';
+
+        // Populate tenancy selects
+        const tenancyOpts = allTenancies.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+        document.getElementById('rl-tenancy-ids').innerHTML = tenancyOpts;
+        document.getElementById('rl-snapshot-tenancy-ids').innerHTML = tenancyOpts;
+
+        // Populate budget select
+        const budgetOpts = allBudgets.map(b =>
+            `<option value="${b.id}">${esc(b.name ?? b.tenancyName ?? b.id)}</option>`).join('');
+        document.getElementById('rl-budget-ids').innerHTML = budgetOpts;
+
+        // Populate channel checkboxes
+        const channelsList = document.getElementById('rl-channels-list');
+        channelsList.innerHTML = allChannels.map(c => `
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="ch-chk-${c.id}" value="${c.id}" />
+                <label class="form-check-label" for="ch-chk-${c.id}">
+                    <i class="bi ${CHANNEL_TYPE_ICONS[c.type] ?? 'bi-bell'} me-1 text-muted"></i>
+                    ${esc(c.name)} <span class="text-muted">(${esc(CHANNEL_TYPE_LABELS[c.type] ?? c.type)})</span>
+                </label>
+            </div>`).join('') || '<div class="text-muted">No channels available. Create a channel first.</div>';
+
+        // Apply existing rule values
+        if (rule) {
+            const scope = rule.scope ?? {};
+            document.getElementById('rl-subscription-ids').value = (scope.subscriptionIds ?? []).join('\n');
+            document.getElementById('rl-rg-names').value = (scope.resourceGroupNames ?? []).join('\n');
+            Object.entries(scope.tagFilters ?? {}).forEach(([k, v]) => addTagFilterRow(k, v));
+
+            // Pre-select tenancies
+            [document.getElementById('rl-tenancy-ids'), document.getElementById('rl-snapshot-tenancy-ids')].forEach(sel => {
+                (scope.tenancyIds ?? []).forEach(id => {
+                    const opt = sel.querySelector(`option[value="${id}"]`);
+                    if (opt) opt.selected = true;
+                });
+            });
+
+            // Pre-select budgets
+            (scope.budgetIds ?? []).forEach(id => {
+                const opt = document.getElementById('rl-budget-ids').querySelector(`option[value="${id}"]`);
+                if (opt) opt.selected = true;
+            });
+
+            // Pre-check channels
+            (rule.channelIds ?? []).forEach(id => {
+                const chk = document.getElementById(`ch-chk-${id}`);
+                if (chk) chk.checked = true;
+            });
+        } else {
+            document.getElementById('rl-subscription-ids').value = '';
+            document.getElementById('rl-rg-names').value = '';
+        }
+
+        updateRuleScope();
+        ruleModal.show();
+    }
+
+    function updateRuleScope() {
+        const type = document.getElementById('rl-event-type').value;
+        const isAnomaly = type === 'AnomalyDetected' || type === 'AnomalyResolved';
+        const isInsight = type === 'InsightRaised';
+        const isBudget = type === 'BudgetBreached';
+        const isSnapshot = type === 'SnapshotFailed';
+        document.getElementById('scope-anomaly').classList.toggle('d-none', !isAnomaly && !isInsight);
+        document.getElementById('scope-anomaly-tenancy-help').textContent = isInsight
+            ? 'Only insights from the selected tenants will match. Leave empty for all tenants.'
+            : 'Only anomalies from the selected tenants will match. Leave empty for all tenants.';
+        document.getElementById('scope-budget').classList.toggle('d-none', !isBudget);
+        document.getElementById('scope-snapshot').classList.toggle('d-none', !isSnapshot);
+    }
+
+    function addTagFilterRow(key = '', value = '') {
+        const row = document.createElement('div');
+        row.className = 'd-flex gap-2 mb-2 align-items-center';
+        row.innerHTML = `
+            <input type="text" class="form-control form-control-sm" placeholder="Tag key" value="${esc(key)}" />
+            <input type="text" class="form-control form-control-sm" placeholder="Tag value (optional)" value="${esc(value)}" />
+            <button type="button" class="btn btn-link btn-sm text-danger p-0 flex-shrink-0" onclick="this.closest('div').remove()">
+                <i class="bi bi-x-lg"></i>
+            </button>`;
+        document.getElementById('tag-filters-list').appendChild(row);
+    }
+
+    async function saveRule() {
+        const name      = document.getElementById('rl-name').value.trim();
+        const eventType = document.getElementById('rl-event-type').value;
+        const enabled   = document.getElementById('rl-enabled').checked;
+        document.getElementById('rl-error').classList.add('d-none');
+
+        if (!name) { showRuleError('Name is required.'); return; }
+
+        // Build scope
+        let scope = null;
+        if (eventType === 'AnomalyDetected' || eventType === 'AnomalyResolved' || eventType === 'InsightRaised') {
+            const tenancyIds = Array.from(document.getElementById('rl-tenancy-ids').selectedOptions).map(o => o.value);
+            const subscriptionIds = document.getElementById('rl-subscription-ids').value.split('\n').map(s => s.trim()).filter(Boolean);
+            const resourceGroupNames = document.getElementById('rl-rg-names').value.split('\n').map(s => s.trim()).filter(Boolean);
+            const tagFilters = {};
+            document.getElementById('tag-filters-list').querySelectorAll('div').forEach(row => {
+                const [k, v] = row.querySelectorAll('input');
+                if (k.value.trim()) tagFilters[k.value.trim()] = v.value.trim();
+            });
+            scope = {
+                tenancyIds:         tenancyIds.length ? tenancyIds : null,
+                subscriptionIds:    subscriptionIds.length ? subscriptionIds : null,
+                resourceGroupNames: resourceGroupNames.length ? resourceGroupNames : null,
+                tagFilters:         Object.keys(tagFilters).length ? tagFilters : null,
+            };
+        } else if (eventType === 'BudgetBreached') {
+            const budgetIds = Array.from(document.getElementById('rl-budget-ids').selectedOptions).map(o => o.value);
+            scope = { budgetIds: budgetIds.length ? budgetIds : null };
+        } else if (eventType === 'SnapshotFailed') {
+            const tenancyIds = Array.from(document.getElementById('rl-snapshot-tenancy-ids').selectedOptions).map(o => o.value);
+            scope = { tenancyIds: tenancyIds.length ? tenancyIds : null };
+        }
+
+        // Gather selected channel IDs
+        const channelIds = Array.from(document.querySelectorAll('#rl-channels-list input[type=checkbox]:checked')).map(c => c.value);
+        if (channelIds.length === 0) { showRuleError('At least one channel must be selected.'); return; }
+
+        try {
+            if (editingRuleId) {
+                await apiPut(`/api/alert-rules/${editingRuleId}`, { name, scope, channelIds, isEnabled: enabled });
+            } else {
+                await apiPost('/api/alert-rules', { name, eventType, scope, channelIds, isEnabled: enabled });
+            }
+            ruleModal.hide();
+            await loadRules();
+        } catch (e) {
+            showRuleError(e.detail ?? e.message ?? 'Save failed.');
+        }
+    }
+
+    function showRuleError(msg) {
+        const el = document.getElementById('rl-error');
+        el.textContent = msg;
+        el.classList.remove('d-none');
+    }
+
+    window.editRule = async (id) => {
+        try {
+            const rule = await apiGet(`/api/alert-rules/${id}`);
+            openRuleModal(rule);
+        } catch { showToast('Failed to load rule.', 'danger'); }
+    };
+
+    window.deleteRule = (id, name) => {
+        document.getElementById('delete-confirm-text').textContent = `Delete rule "${name}"? This cannot be undone.`;
+        pendingDeleteFn = async () => {
+            await apiDelete(`/api/alert-rules/${id}`);
+            await loadRules();
+        };
+        deleteModal.show();
+    };
+
+    window.testRule = async (id, name) => {
+        document.getElementById('rule-test-modal-title').textContent = `Test rule — ${name}`;
+        document.getElementById('rule-test-body').innerHTML =
+            '<div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>';
+        ruleTestModal.show();
+
+        try {
+            // apiPost resolves to the raw Response, not parsed JSON.
+            const r = await apiPost(`/api/alert-rules/${id}/test`, {});
+            if (!r.ok) {
+                const problem = await r.json().catch(() => null);
+                throw new Error(problem?.detail ?? problem?.error ?? `Request failed (${r.status})`);
+            }
+            const data = await r.json();
+            const results = data.results ?? [];
+
+            if (results.length === 0) {
+                document.getElementById('rule-test-body').innerHTML =
+                    '<p class="text-muted mb-0">This rule has no channels attached, so nothing was sent.</p>';
+                return;
+            }
+
+            const rows = results.map(r => `
+                <li class="list-group-item d-flex align-items-start justify-content-between px-0">
+                    <div class="pe-3">
+                        <div class="fw-medium">${esc(r.channelName)}</div>
+                        <div class="text-muted small">${esc(CHANNEL_TYPE_LABELS[r.channelType] ?? r.channelType ?? '')}</div>
+                        ${r.error ? `<div class="text-danger small mt-1">${esc(r.error)}</div>` : ''}
+                    </div>
+                    <span class="badge ${r.success ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'} flex-shrink-0">
+                        ${r.success ? 'Sent' : 'Failed'}
+                    </span>
+                </li>`).join('');
+
+            const allOk = data.delivered === data.total;
+            document.getElementById('rule-test-body').innerHTML = `
+                <p class="text-muted small">
+                    Sample <strong>${esc(EVENT_TYPE_LABELS[data.eventType] ?? data.eventType)}</strong> notification
+                    sent to every channel on this rule. Scope filters are not applied to a test send,
+                    and nothing is recorded in delivery history.
+                </p>
+                <ul class="list-group list-group-flush mb-3">${rows}</ul>
+                <div class="${allOk ? 'text-success' : 'text-danger'} fw-medium">
+                    ${data.delivered} of ${data.total} channel${data.total !== 1 ? 's' : ''} delivered.
+                </div>`;
+        } catch (e) {
+            document.getElementById('rule-test-body').innerHTML =
+                `<p class="text-danger mb-0">Test failed: ${esc(e.detail ?? e.message ?? 'Unknown error')}</p>`;
+        }
+    };
+
+    window.viewDeliveries = async (id, name) => {
+        document.getElementById('deliveries-modal-title').textContent = `Delivery history — ${name}`;
+        document.getElementById('deliveries-tbody').innerHTML =
+            '<tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>';
+        deliveriesModal.show();
+
+        try {
+            const data = await apiGet(`/api/alert-rules/${id}/deliveries?take=50`);
+            const deliveries = data.items ?? data ?? [];
+            if (deliveries.length === 0) {
+                document.getElementById('deliveries-tbody').innerHTML =
+                    '<tr><td colspan="5" class="text-muted text-center py-3">No deliveries recorded yet.</td></tr>';
+                return;
+            }
+            const channelMap = Object.fromEntries(allChannels.map(c => [c.id, c.name]));
+            document.getElementById('deliveries-tbody').innerHTML = deliveries.map(d => `
+                <tr>
+                    <td style="white-space:nowrap;font-size:0.8125rem;">${new Date(d.attemptedAt).toLocaleString()}</td>
+                    <td style="font-size:0.8125rem;">${esc(channelMap[d.alertChannelId] ?? d.alertChannelId)}</td>
+                    <td style="font-size:0.8125rem;">${esc(EVENT_TYPE_LABELS[d.eventType] ?? d.eventType)}</td>
+                    <td>${d.status === 'Delivered'
+                        ? '<span class="badge bg-success-subtle text-success">Delivered</span>'
+                        : '<span class="badge bg-danger-subtle text-danger">Failed</span>'}</td>
+                    <td style="font-size:0.8125rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;">${esc(d.errorMessage ?? '—')}</td>
+                </tr>`).join('');
+        } catch {
+            document.getElementById('deliveries-tbody').innerHTML =
+                '<tr><td colspan="5" class="text-danger text-center py-3">Failed to load delivery history.</td></tr>';
+        }
+    };
+
+    // ── Delete confirm ─────────────────────────────────────────────────────
+    document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
+        if (!pendingDeleteFn) return;
+        try {
+            await pendingDeleteFn();
+            deleteModal.hide();
+        } catch (e) {
+            showToast(e.detail ?? e.message ?? 'Delete failed.', 'danger');
+        }
+        pendingDeleteFn = null;
+    });
+
+    // ── Utilities ──────────────────────────────────────────────────────────
+    function esc(str) {
+        return (str ?? '').toString()
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+
+    function showToast(msg, type = 'info') {
+        const container = document.getElementById('toast-container') ?? (() => {
+            const c = document.createElement('div');
+            c.id = 'toast-container';
+            c.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+            c.style.zIndex = '9999';
+            document.body.appendChild(c);
+            return c;
+        })();
+        const toast = document.createElement('div');
+        toast.className = `toast align-items-center text-bg-${type} border-0 show`;
+        toast.setAttribute('role', 'alert');
+        toast.innerHTML = `<div class="d-flex"><div class="toast-body">${esc(msg)}</div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button></div>`;
+        container.appendChild(toast);
+        setTimeout(() => toast.remove(), 4000);
+    }
+
+    // Expose row builders as globals (called by onclick handlers)
+    window.addRecipientRow = addRecipientRow;
+    window.addTagFilterRow = addTagFilterRow;
+})();
+</script>
+}

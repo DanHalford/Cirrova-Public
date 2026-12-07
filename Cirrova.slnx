@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Cirrova.Api/Cirrova.Api.csproj" />
+    <Project Path="src/Cirrova.Core/Cirrova.Core.csproj" />
+    <Project Path="src/Cirrova.Infrastructure/Cirrova.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Cirrova.Core.Tests/Cirrova.Core.Tests.csproj" />
+    <Project Path="tests/Cirrova.Infrastructure.Tests/Cirrova.Infrastructure.Tests.csproj" />
+  </Folder>
+</Solution>

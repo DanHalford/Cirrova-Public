@@ -1,0 +1,624 @@
+@page "/subscriptions"
+@{
+    ViewData["Title"] = "Subscriptions";
+}
+
+<div class="page-header d-flex align-items-center justify-content-between">
+    <div>
+        <h1>Subscriptions</h1>
+        <div class="text-muted" id="sub-subtitle">Loading&hellip;</div>
+    </div>
+</div>
+
+<!-- Stats row -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card d-flex align-items-center gap-3">
+            <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                <i class="bi bi-layers"></i>
+            </div>
+            <div>
+                <div class="stat-label">Subscriptions</div>
+                <div class="stat-value" id="stat-sub-count">—</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card d-flex align-items-center gap-3">
+            <div class="stat-icon bg-info bg-opacity-10 text-info">
+                <i class="bi bi-folder2"></i>
+            </div>
+            <div>
+                <div class="stat-label">Resource groups</div>
+                <div class="stat-value" id="stat-sub-rgs">—</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card d-flex align-items-center gap-3">
+            <div class="stat-icon bg-secondary bg-opacity-10 text-secondary">
+                <i class="bi bi-server"></i>
+            </div>
+            <div class="flex-grow-1 min-width-0">
+                <div class="stat-label">Total resources</div>
+                <div class="stat-value" id="stat-sub-resources">—</div>
+                <div class="stat-delta" id="stat-sub-resources-delta"></div>
+            </div>
+            <canvas id="stat-sub-resources-sparkline" width="72" height="28" style="flex-shrink:0;display:none;"></canvas>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card d-flex align-items-center gap-3">
+            <div class="stat-icon bg-success bg-opacity-10 text-success">
+                <i class="bi bi-currency-dollar"></i>
+            </div>
+            <div>
+                <div class="stat-label">30-day cost</div>
+                <div class="stat-value" id="stat-sub-cost">—</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts row 1 -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="chart-card" style="height:300px;">
+            <div class="chart-title">Cost by subscription</div>
+            <canvas id="chart-sub-cost" style="max-height:240px;"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="chart-card" style="height:300px;">
+            <div class="chart-title">Resources by subscription</div>
+            <canvas id="chart-sub-resources" style="max-height:240px;"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Charts row 2 -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-8">
+        <div class="chart-card" style="height:280px;">
+            <div class="chart-title" id="chart-perday-title">Cumulative spend &amp; forecast</div>
+            <canvas id="chart-sub-perday" style="max-height:220px;"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="chart-card" style="height:280px;">
+            <div class="chart-title">Cost by resource group</div>
+            <canvas id="chart-sub-rg-cost" style="max-height:220px;"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Table -->
+<div class="data-table-wrapper">
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th class="sortable-header sort-asc" data-sort="name">Name <i class="bi bi-chevron-up sort-icon"></i></th>
+                    <th>Tenant</th>
+                    <th class="text-end sortable-header" data-sort="rgs">Resource groups <i class="bi bi-chevron-expand sort-icon"></i></th>
+                    <th class="text-end sortable-header" data-sort="resources">Resources <i class="bi bi-chevron-expand sort-icon"></i></th>
+                    <th class="text-end sortable-header" data-sort="cost">Last 30 days <i class="bi bi-chevron-expand sort-icon"></i></th>
+                </tr>
+            </thead>
+            <tbody id="sub-tbody">
+                <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<style>
+    .sortable-header { cursor: pointer; user-select: none; white-space: nowrap; }
+    .sortable-header:hover { background: #f9fafb; }
+    .sort-icon { font-size: 0.7rem; opacity: 0.4; margin-left: 2px; }
+    .sortable-header.sort-asc .sort-icon,
+    .sortable-header.sort-desc .sort-icon { opacity: 1; color: #3b82f6; }
+    [data-bs-theme="dark"] .sortable-header:hover { background: #1e293b; }
+    .sub-id { font-size: 0.72rem; color: var(--bs-secondary-color); }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    let costChart = null;
+    let resourceChart = null;
+    let perDayChart = null;
+    let rgCostChart = null;
+    let sparklineChart = null;
+    let allData = [];
+    let allRgData = [];
+    let costHistory = [];
+    let loadedStats = null;
+    let loadedEvents = [];
+    let sortBy = 'name';
+    let sortDir = 'asc';
+
+    new MutationObserver(() => renderCharts())
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
+
+    try {
+        const [subscriptions, resourceGroups, costResponse, countHistory, subLast30, rgLast30] = await Promise.all([
+            apiGet('/api/subscriptions'),
+            apiGet('/api/resource-groups'),
+            apiGet('/api/subscriptions/cost-history?days=60'),
+            apiGet('/api/resources/count-history?days=8'),
+            apiGet('/api/subscriptions/last30day-costs'),
+            apiGet('/api/resource-groups/last30day-costs')
+        ]);
+
+        costHistory = costResponse?.history || [];
+        loadedStats = costResponse?.stats   || null;
+
+        // Overwrite totalLast30DayCost on each RG with values from daily cost history (includes deleted resources)
+        const rgLast30Map = {};
+        for (const row of (rgLast30 || [])) {
+            rgLast30Map[row.subscriptionId + '|' + row.resourceGroup.toLowerCase()] = { total: row.total, currency: row.currency };
+        }
+        for (const rg of (resourceGroups || [])) {
+            const key = rg.subscriptionId + '|' + (rg.resourceGroup || '').toLowerCase();
+            const match = rgLast30Map[key];
+            if (match) {
+                rg.totalLast30DayCost = match.total;
+                if (match.currency) rg.currency = match.currency;
+            }
+        }
+        allRgData = resourceGroups || [];
+
+        // Per-subscription last-30-day costs sourced from daily cost history (includes deleted resources)
+        const subLast30Map = {};
+        for (const row of (subLast30 || [])) {
+            subLast30Map[row.subscriptionId] = { total: row.total, currency: row.currency };
+        }
+
+        // Aggregate RG-level data per subscription (resource/RG counts only)
+        const subStats = {};
+        for (const rg of resourceGroups) {
+            const key = rg.subscriptionId;
+            if (!subStats[key]) subStats[key] = { rgCount: 0, resources: 0, currency: rg.currency };
+            subStats[key].rgCount++;
+            subStats[key].resources += rg.resourceCount || 0;
+        }
+
+        allData = subscriptions.map(s => ({
+            subscriptionId: s.subscriptionId,
+            name: s.name || s.subscriptionId,
+            tenancyName: s.tenancyName || '—',
+            isEnabled: s.isEnabled,
+            rgCount: subStats[s.subscriptionId]?.rgCount || 0,
+            resources: subStats[s.subscriptionId]?.resources || 0,
+            estimatedMonthlyCost: subLast30Map[s.subscriptionId]?.total || 0,
+            currency: subLast30Map[s.subscriptionId]?.currency || subStats[s.subscriptionId]?.currency || 'AUD'
+        }));
+
+        const _today0 = new Date(); _today0.setHours(0,0,0,0);
+        const _fomStr = new Date(_today0.getFullYear(), _today0.getMonth(), 1).toISOString().slice(0,10);
+        const _eomStr = new Date(_today0.getFullYear(), _today0.getMonth() + 1, 0).toISOString().slice(0,10);
+        loadedEvents = await fetchEventsForChart(_fomStr + 'T00:00:00', _eomStr + 'T23:59:59');
+
+        updateStats(countHistory || []);
+        renderCharts();
+        renderTable();
+
+        const totalRgs = allData.reduce((s, x) => s + x.rgCount, 0);
+        document.getElementById('sub-subtitle').textContent =
+            `${allData.length} subscription${allData.length !== 1 ? 's' : ''}, ${totalRgs} resource group${totalRgs !== 1 ? 's' : ''}`;
+
+    } catch (e) {
+        console.error(e);
+        document.getElementById('sub-tbody').innerHTML =
+            '<tr><td colspan="5" class="text-danger text-center p-3">Failed to load subscriptions.</td></tr>';
+        document.getElementById('sub-subtitle').textContent = 'Error loading data';
+    }
+
+    function updateStats(countHistory) {
+        const last30 = costHistory.slice(-30);
+        const totalCost = last30.reduce((s, d) => s + d.cost, 0);
+        const totalResources = allData.reduce((s, x) => s + x.resources, 0);
+        const totalRgs = allData.reduce((s, x) => s + x.rgCount, 0);
+        const currency = (last30.length > 0 ? last30[last30.length - 1].currency : null)
+            || allData.find(x => x.currency)?.currency || 'AUD';
+
+        document.getElementById('stat-sub-count').textContent = allData.length.toLocaleString();
+        document.getElementById('stat-sub-rgs').textContent = totalRgs.toLocaleString();
+        document.getElementById('stat-sub-resources').textContent = totalResources.toLocaleString();
+        document.getElementById('stat-sub-cost').textContent =
+            totalCost > 0 ? (formatCost(totalCost, currency) || '—') : '—';
+
+        renderResourceDelta(totalResources, countHistory);
+    }
+
+    function renderResourceDelta(current, history) {
+        const deltaEl     = document.getElementById('stat-sub-resources-delta');
+        const sparkCanvas = document.getElementById('stat-sub-resources-sparkline');
+
+        if (!history || history.length < 2) {
+            deltaEl.textContent = '';
+            deltaEl.className = 'stat-delta';
+            sparkCanvas.style.display = 'none';
+            return;
+        }
+
+        const oldest = history[0].count;
+        const diff   = current - oldest;
+        const sign   = diff > 0 ? '+' : '';
+        deltaEl.textContent = `${sign}${diff.toLocaleString()} vs 7 days ago`;
+        deltaEl.className   = 'stat-delta ' + (diff > 0 ? 'positive' : diff < 0 ? 'negative' : 'neutral');
+
+        sparkCanvas.style.display = '';
+        if (sparklineChart) { sparklineChart.destroy(); sparklineChart = null; }
+        sparklineChart = new Chart(sparkCanvas, {
+            type: 'line',
+            data: {
+                labels: history.map(h => h.date),
+                datasets: [{
+                    data: history.map(h => h.count),
+                    borderColor: '#3b82f6',
+                    borderWidth: 1.5,
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: false,
+                animation: false,
+                plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                scales: { x: { display: false }, y: { display: false } }
+            }
+        });
+    }
+
+    function renderPerDayChart(theme) {
+        if (perDayChart) { perDayChart.destroy(); perDayChart = null; }
+        const canvas = document.getElementById('chart-sub-perday');
+
+        if (!costHistory || costHistory.length === 0) {
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            return;
+        }
+
+        const currency = costHistory[costHistory.length - 1].currency;
+
+        const today2       = new Date(); today2.setHours(0, 0, 0, 0);
+        const firstOfMonth = new Date(today2.getFullYear(), today2.getMonth(), 1);
+        const endOfMonth   = new Date(today2.getFullYear(), today2.getMonth() + 1, 0);
+
+        // Rolling 7-day average for forecast rate (server-computed)
+        const avgDaily = loadedStats?.rollingSevenDayAvg ?? 0;
+
+        // Generate complete date range from 1st of month to today, filling missing days with $0
+        const histByDate = Object.fromEntries(costHistory.map(h => [h.date, h.cost]));
+        const monthDates = [];
+        for (let md = new Date(firstOfMonth); md <= today2; md.setDate(md.getDate() + 1))
+            monthDates.push(md.toISOString().slice(0, 10));
+        const monthCosts   = monthDates.map(date => histByDate[date] ?? 0);
+        const actualLabels = monthDates;
+        const dailyMode = getCostGraphMode() === 'daily';
+        document.getElementById('chart-perday-title').textContent =
+            dailyMode ? 'Daily spend & rolling average' : 'Cumulative spend & forecast';
+        let running = 0;
+        const cumulativeValues = monthCosts.map(cost => running += cost);
+        const lastCumulative = running;
+
+        // Forecast starts from the day after today
+        const forecastDates = [];
+        const fd = new Date(today2); fd.setDate(fd.getDate() + 1);
+        while (fd <= endOfMonth) {
+            forecastDates.push(fd.toISOString().slice(0, 10));
+            fd.setDate(fd.getDate() + 1);
+        }
+
+        const allLabels = [...actualLabels, ...forecastDates];
+
+        if (dailyMode) {
+            const rollingAvgValues = monthDates.map(date => {
+                const winStart = new Date(date + 'T00:00:00'); winStart.setDate(winStart.getDate() - 6);
+                const winStartStr = winStart.toISOString().slice(0, 10);
+                const win = costHistory.filter(h => h.date >= winStartStr && h.date <= date);
+                return win.reduce((s, h) => s + h.cost, 0) / 7;
+            });
+            const lastRollingAvg  = rollingAvgValues.length > 0 ? rollingAvgValues[rollingAvgValues.length - 1] : avgDaily;
+            const barColors       = [...monthDates.map(() => 'rgba(59,130,246,0.7)'),  ...forecastDates.map(() => 'rgba(245,158,11,0.35)')];
+            const barBorderColors = [...monthDates.map(() => '#3b82f6'), ...forecastDates.map(() => '#f59e0b')];
+
+            perDayChart = new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: allLabels,
+                    datasets: [
+                        { type: 'bar',  label: 'Daily spend',  data: [...monthCosts, ...forecastDates.map(() => avgDaily)], backgroundColor: barColors, borderColor: barBorderColors, borderWidth: 1, borderRadius: 3, order: 2 },
+                        { type: 'line', label: '7-day avg',    data: [...rollingAvgValues, ...forecastDates.map(() => null)], borderColor: '#10b981', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderWidth: 2, spanGaps: false, order: 1 },
+                        { type: 'line', label: 'Forecast avg', data: [...actualLabels.map((_, i) => i === actualLabels.length - 1 ? lastRollingAvg : null), ...forecastDates.map(() => avgDaily)], borderColor: '#f59e0b', borderDash: [6, 3], backgroundColor: 'transparent', tension: 0, pointRadius: 0, borderWidth: 2, spanGaps: false, order: 1 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12, padding: 8, color: theme.tickColor } },
+                        tooltip: { callbacks: { label: ctx => ctx.raw != null ? ' ' + ctx.dataset.label + ': ' + (formatCost(ctx.raw, currency) || '—') : null } },
+                        annotation: { annotations: buildEventAnnotations(loadedEvents, allLabels) }
+                    },
+                    scales: {
+                        x: { grid: { color: theme.gridColor }, ticks: { font: { size: 10 }, color: theme.tickColor, maxTicksLimit: 12 } },
+                        y: { beginAtZero: true, grid: { color: theme.gridColor }, ticks: { font: { size: 11 }, color: theme.tickColor, callback: v => formatCost(v, currency) || v } }
+                    }
+                }
+            });
+        } else {
+            const actualDataset   = [...cumulativeValues, ...forecastDates.map(() => null)];
+            const forecastDataset = [...actualLabels.map((_, i) => i === actualLabels.length - 1 ? lastCumulative : null), ...forecastDates.map((_, i) => lastCumulative + avgDaily * (i + 1))];
+
+            const stdDev = loadedStats?.dailyRateStdDev ?? 0;
+            const junction = actualLabels.map((_, i) => i === actualLabels.length - 1 ? lastCumulative : null);
+            const bandDatasets = stdDev > 0 ? [
+                { label: '_band_high', data: [...junction, ...forecastDates.map((_, i) => lastCumulative + avgDaily * (i + 1) + stdDev * Math.sqrt(i + 1))],
+                  borderColor: 'transparent', backgroundColor: 'rgba(245,158,11,0.12)', fill: '+1', pointRadius: 0, spanGaps: false, tension: 0 },
+                { label: '_band_low',  data: [...junction, ...forecastDates.map((_, i) => Math.max(lastCumulative, lastCumulative + avgDaily * (i + 1) - stdDev * Math.sqrt(i + 1)))],
+                  borderColor: 'transparent', backgroundColor: 'transparent', fill: false, pointRadius: 0, spanGaps: false, tension: 0 }
+            ] : [];
+
+            perDayChart = new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: allLabels,
+                    datasets: [
+                        { label: 'Actual',   data: actualDataset,   borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.08)', fill: true, tension: 0.3, pointRadius: 2, spanGaps: false },
+                        { label: 'Forecast', data: forecastDataset, borderColor: '#f59e0b', borderDash: [6, 3], backgroundColor: 'transparent', tension: 0, pointRadius: 2, spanGaps: false },
+                        ...bandDatasets
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12, padding: 8, color: theme.tickColor, filter: item => !item.text.startsWith('_') } },
+                        tooltip: { callbacks: { label: ctx => ctx.raw != null && !ctx.dataset.label.startsWith('_') ? ' ' + ctx.dataset.label + ': ' + (formatCost(ctx.raw, currency) || '—') : null } },
+                        annotation: { annotations: buildEventAnnotations(loadedEvents, allLabels) }
+                    },
+                    scales: {
+                        x: { grid: { color: theme.gridColor }, ticks: { font: { size: 10 }, color: theme.tickColor, maxTicksLimit: 12 } },
+                        y: { grid: { color: theme.gridColor }, ticks: { font: { size: 11 }, color: theme.tickColor, callback: v => formatCost(v, currency) || v } }
+                    }
+                }
+            });
+        }
+    }
+
+    function renderRgCostChart(theme) {
+        if (rgCostChart) { rgCostChart.destroy(); rgCostChart = null; }
+        const canvas = document.getElementById('chart-sub-rg-cost');
+
+        const top10 = [...allRgData]
+            .filter(g => (g.totalLast30DayCost ?? g.totalEstimatedMonthlyCost ?? 0) > 0)
+            .sort((a, b) => (b.totalLast30DayCost ?? b.totalEstimatedMonthlyCost ?? 0) - (a.totalLast30DayCost ?? a.totalEstimatedMonthlyCost ?? 0))
+            .slice(0, 10);
+
+        if (top10.length === 0) {
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            return;
+        }
+
+        const currency = top10[0].currency || 'AUD';
+        rgCostChart = new Chart(canvas, {
+            type: 'doughnut',
+            data: {
+                labels: top10.map(g => g.resourceGroup),
+                datasets: [{
+                    data: top10.map(g => g.totalLast30DayCost ?? g.totalEstimatedMonthlyCost ?? 0),
+                    backgroundColor: generateColors(top10.length),
+                    borderWidth: 2,
+                    borderColor: theme.borderColor
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { font: { size: 10 }, boxWidth: 10, padding: 5, color: theme.tickColor }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ' ' + top10[ctx.dataIndex].resourceGroup + ': ' +
+                                (formatCost(top10[ctx.dataIndex].totalLast30DayCost ?? top10[ctx.dataIndex].totalEstimatedMonthlyCost ?? 0, currency) || '—')
+                        }
+                    }
+                },
+                onHover: (e, el) => { canvas.style.cursor = el.length ? 'pointer' : 'default'; },
+                onClick: (e, el) => {
+                    if (!el.length) return;
+                    const g = top10[el[0].index];
+                    window.location.href = '/resource-groups/' + encodeURIComponent(g.resourceGroup)
+                        + (g.subscriptionId ? '?subscriptionId=' + encodeURIComponent(g.subscriptionId) : '');
+                }
+            }
+        });
+    }
+
+    function renderCharts() {
+        const theme = chartTheme();
+
+        // Cost chart (horizontal bar, sorted by cost desc)
+        const byCost = [...allData]
+            .filter(s => s.estimatedMonthlyCost > 0)
+            .sort((a, b) => b.estimatedMonthlyCost - a.estimatedMonthlyCost);  // aggregated from last30DayCost
+
+        const costCanvas = document.getElementById('chart-sub-cost');
+        if (costChart) costChart.destroy();
+        if (byCost.length > 0) {
+            const currency = byCost[0].currency;
+            costChart = new Chart(costCanvas, {
+                type: 'bar',
+                data: {
+                    labels: byCost.map(s => s.name),
+                    datasets: [{
+                        label: 'Last 30 days',
+                        data: byCost.map(s => s.estimatedMonthlyCost),
+                        backgroundColor: generateColors(byCost.length),
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ' ' + (formatCost(ctx.raw, byCost[ctx.dataIndex].currency) || ctx.raw)
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: theme.gridColor },
+                            ticks: {
+                                font: { size: 11 }, color: theme.tickColor,
+                                callback: v => formatCost(v, currency) || v
+                            }
+                        },
+                        y: { grid: { display: false }, ticks: { font: { size: 11 }, color: theme.tickColor } }
+                    },
+                    onHover: (e, el) => { costCanvas.style.cursor = el.length ? 'pointer' : 'default'; },
+                    onClick: (e, el) => {
+                        if (!el.length) return;
+                        window.location.href = '/subscriptions/' + encodeURIComponent(byCost[el[0].index].subscriptionId);
+                    }
+                }
+            });
+        } else {
+            const ctx = costCanvas.getContext('2d');
+            ctx.clearRect(0, 0, costCanvas.width, costCanvas.height);
+        }
+
+        renderPerDayChart(theme);
+        renderRgCostChart(theme);
+
+        // Resources chart (doughnut)
+        const byResources = [...allData]
+            .filter(s => s.resources > 0)
+            .sort((a, b) => b.resources - a.resources);
+
+        const resCanvas = document.getElementById('chart-sub-resources');
+        if (resourceChart) resourceChart.destroy();
+        if (byResources.length > 0) {
+            resourceChart = new Chart(resCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels: byResources.map(s => s.name),
+                    datasets: [{
+                        data: byResources.map(s => s.resources),
+                        backgroundColor: generateColors(byResources.length),
+                        borderWidth: 2,
+                        borderColor: theme.borderColor
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { font: { size: 11 }, boxWidth: 12, padding: 8, color: theme.tickColor }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ' ' + byResources[ctx.dataIndex].name + ': ' +
+                                    byResources[ctx.dataIndex].resources.toLocaleString() + ' resources'
+                            }
+                        }
+                    },
+                    onHover: (e, el) => { resCanvas.style.cursor = el.length ? 'pointer' : 'default'; },
+                    onClick: (e, el) => {
+                        if (!el.length) return;
+                        window.location.href = '/subscriptions/' + encodeURIComponent(byResources[el[0].index].subscriptionId);
+                    }
+                }
+            });
+        }
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('sub-tbody');
+        if (allData.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><i class="bi bi-layers"></i><p>No subscriptions found. Configure a tenant to get started.</p></div></td></tr>';
+            return;
+        }
+
+        const sorted = [...allData].sort((a, b) => {
+            let va, vb;
+            switch (sortBy) {
+                case 'rgs':       va = a.rgCount; vb = b.rgCount; break;
+                case 'resources': va = a.resources; vb = b.resources; break;
+                case 'cost':      va = a.estimatedMonthlyCost; vb = b.estimatedMonthlyCost; break;
+                default:          va = a.name.toLowerCase(); vb = b.name.toLowerCase(); break;
+            }
+            if (va < vb) return sortDir === 'asc' ? -1 : 1;
+            if (va > vb) return sortDir === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        tbody.innerHTML = sorted.map(s => {
+            const costHtml = s.estimatedMonthlyCost > 0
+                ? `<span class="cost-value">${formatCost(s.estimatedMonthlyCost, s.currency)}</span>`  // aggregated from last30DayCost per RG
+                : `<span class="cost-na">—</span>`;
+            const rgLink = `/resource-groups?subscriptionId=${encodeURIComponent(s.subscriptionId)}`;
+            const resLink = `/resources?subscriptionId=${encodeURIComponent(s.subscriptionId)}`;
+            const enabledBadge = s.isEnabled
+                ? ''
+                : ' <span class="badge text-bg-secondary ms-1" style="font-size:0.65rem;">disabled</span>';
+            const detailLink = `/subscriptions/${encodeURIComponent(s.subscriptionId)}`;
+            return `<tr>
+                <td>
+                    <a href="${detailLink}" class="table-link fw-medium">${escHtml(s.name)}${enabledBadge}</a>
+                    <div class="sub-id">${escHtml(s.subscriptionId)}</div>
+                </td>
+                <td>${escHtml(s.tenancyName)}</td>
+                <td class="text-end"><a href="${rgLink}" class="table-link">${s.rgCount.toLocaleString()}</a></td>
+                <td class="text-end"><a href="${resLink}" class="table-link">${s.resources.toLocaleString()}</a></td>
+                <td class="text-end">${costHtml}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    document.querySelectorAll('.sortable-header').forEach(th => {
+        th.addEventListener('click', () => {
+            const field = th.dataset.sort;
+            if (sortBy === field) {
+                sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortBy = field;
+                sortDir = (field === 'cost' || field === 'resources' || field === 'rgs') ? 'desc' : 'asc';
+            }
+            updateSortHeaders();
+            renderTable();
+        });
+    });
+
+    function updateSortHeaders() {
+        document.querySelectorAll('.sortable-header').forEach(th => {
+            const icon = th.querySelector('.sort-icon');
+            th.classList.remove('sort-asc', 'sort-desc');
+            if (th.dataset.sort === sortBy) {
+                th.classList.add(sortDir === 'asc' ? 'sort-asc' : 'sort-desc');
+                icon.className = `bi sort-icon bi-chevron-${sortDir === 'asc' ? 'up' : 'down'}`;
+            } else {
+                icon.className = 'bi sort-icon bi-chevron-expand';
+            }
+        });
+    }
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

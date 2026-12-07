@@ -1,0 +1,470 @@
+@page "/anomalies"
+@{
+    ViewData["Title"] = "Cost Anomalies";
+}
+
+<div class="page-header d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h1 style="font-size:1.375rem;">Cost Anomalies</h1>
+        <div class="text-muted" id="anomalies-subtitle" style="font-size:0.8125rem;">Loading anomalies…</div>
+    </div>
+</div>
+
+<!-- Summary cards -->
+<div id="summary-cards" class="row g-3 mb-4"></div>
+
+<!-- Filters -->
+<div class="filter-bar mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Tenant</label>
+            <select class="form-select form-select-sm" id="filter-tenancy">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Subscription</label>
+            <select class="form-select form-select-sm" id="filter-subscription">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Severity</label>
+            <select class="form-select form-select-sm" id="filter-severity">
+                <option value="">All</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Status</label>
+            <select class="form-select form-select-sm" id="filter-status">
+                <option value="">All</option>
+                <option value="Active">Active</option>
+                <option value="Acknowledged">Acknowledged</option>
+                <option value="Resolved">Resolved</option>
+            </select>
+        </div>
+    </div>
+</div>
+
+<!-- Anomalies table -->
+<div id="anomalies-container">
+    <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+</div>
+
+<!-- Pagination -->
+<div id="pagination-bar" class="d-flex align-items-center justify-content-between mt-3" style="display:none!important;">
+    <div id="pagination-label" class="text-muted" style="font-size:0.8125rem;"></div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="changePage(-1)" disabled>
+            <i class="bi bi-chevron-left"></i> Previous
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" id="btn-next" onclick="changePage(1)" disabled>
+            Next <i class="bi bi-chevron-right"></i>
+        </button>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const PAGE_SIZE = 50;
+let currentPage = 0;
+let totalItems   = 0;
+let sortState    = { field: 'severity', desc: false };
+
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (org?.id) {
+        const licence = await getLicence(org.id);
+        if (licence) {
+            if (licence.licenceLevel === 'Core' || licence.licenceLevel === 'None') {
+                showUnavailable('plan');
+                return;
+            }
+            if (licence.isExpired) {
+                showUnavailable('expired');
+                return;
+            }
+        }
+    }
+
+    await Promise.all([loadTenancies(), loadSubscriptions()]);
+    await Promise.all([loadSummary(), loadAnomalies()]);
+
+    ['filter-tenancy','filter-subscription','filter-severity','filter-status'].forEach(id => {
+        document.getElementById(id).addEventListener('change', resetAndLoad);
+    });
+});
+
+function showUnavailable(reason) {
+    document.querySelector('.filter-bar').style.display = 'none';
+    document.getElementById('summary-cards').innerHTML = '';
+    const subtitle = document.getElementById('anomalies-subtitle');
+    const container = document.getElementById('anomalies-container');
+    if (reason === 'plan') {
+        subtitle.textContent = 'Not available on your plan';
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-lock"></i>
+                <p>Cost Anomalies are not available on your current plan.</p>
+                <p class="text-muted" style="font-size:0.8125rem;">Upgrade to Control or above to access anomaly detection.</p>
+            </div>`;
+    } else {
+        subtitle.textContent = 'Subscription expired';
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-calendar-x"></i>
+                <p>Cost Anomalies are not available — your subscription has expired.</p>
+                <p class="text-muted" style="font-size:0.8125rem;">Please renew your licence to continue using this feature.</p>
+            </div>`;
+    }
+}
+
+async function resetAndLoad() {
+    currentPage = 0;
+    await Promise.all([loadSummary(), loadAnomalies()]);
+}
+
+// ─── Loaders ────────────────────────────────────────────────────────────────
+
+async function loadTenancies() {
+    try {
+        const tenancies = await apiGet('/api/tenancies');
+        const sel = document.getElementById('filter-tenancy');
+        for (const t of tenancies) {
+            const opt = document.createElement('option');
+            opt.value = t.id;
+            opt.textContent = t.name;
+            sel.appendChild(opt);
+        }
+    } catch (_) {}
+}
+
+async function loadSubscriptions() {
+    try {
+        const subs = await apiGet('/api/subscriptions');
+        const sel = document.getElementById('filter-subscription');
+        for (const s of subs.items ?? subs) {
+            const opt = document.createElement('option');
+            opt.value = s.subscriptionId;
+            opt.textContent = s.name || s.subscriptionId;
+            sel.appendChild(opt);
+        }
+    } catch (_) {}
+}
+
+async function loadSummary() {
+    const params = new URLSearchParams();
+    const tenancyId = document.getElementById('filter-tenancy').value;
+    const subscriptionId = document.getElementById('filter-subscription').value;
+    if (tenancyId)      params.set('tenancyId', tenancyId);
+    if (subscriptionId) params.set('subscriptionId', subscriptionId);
+
+    try {
+        const r = await apiFetch('/api/anomalies/summary?' + params.toString());
+        if (r.ok) renderSummaryCards(await r.json());
+        else document.getElementById('summary-cards').innerHTML = '';
+    } catch (_) {
+        document.getElementById('summary-cards').innerHTML = '';
+    }
+}
+
+async function loadAnomalies() {
+    const container = document.getElementById('anomalies-container');
+    container.innerHTML = '<div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>';
+
+    const params = buildFilterParams();
+    params.set('skip', currentPage * PAGE_SIZE);
+    params.set('take', PAGE_SIZE);
+
+    try {
+        const r = await apiFetch('/api/anomalies?' + params.toString());
+        if (!r.ok) {
+            if (r.status === 402) showUnavailable('expired');
+            else container.innerHTML = '<p class="text-danger">Failed to load anomalies.</p>';
+            return;
+        }
+        const result = await r.json();
+        totalItems = result.total;
+        renderAnomalies(result.items);
+        renderPagination();
+
+        const label = document.getElementById('anomalies-subtitle');
+        if (totalItems === 0) {
+            label.textContent = 'No anomalies detected';
+        } else {
+            label.textContent = `${totalItems} anomal${totalItems !== 1 ? 'ies' : 'y'} detected`;
+        }
+    } catch (e) {
+        container.innerHTML = '<p class="text-danger">Failed to load anomalies.</p>';
+    }
+}
+
+function buildFilterParams() {
+    const params = new URLSearchParams();
+    const tenancyId      = document.getElementById('filter-tenancy').value;
+    const subscriptionId = document.getElementById('filter-subscription').value;
+    const severity       = document.getElementById('filter-severity').value;
+    const status         = document.getElementById('filter-status').value;
+
+    if (tenancyId)      params.set('tenancyId', tenancyId);
+    if (subscriptionId) params.set('subscriptionId', subscriptionId);
+    if (severity)       params.set('severity', severity);
+    if (status)         params.set('status', status);
+    params.set('sortBy', sortState.field);
+    params.set('sortDesc', sortState.desc);
+    return params;
+}
+
+window.setSort = function (field) {
+    if (sortState.field === field) {
+        sortState.desc = !sortState.desc;
+    } else {
+        sortState.field = field;
+        // default direction per column
+        sortState.desc = (field === 'anomalyDailyAverage' || field === 'increase' || field === 'detectedAt');
+    }
+    currentPage = 0;
+    loadAnomalies();
+};
+
+// ─── Rendering ──────────────────────────────────────────────────────────────
+
+function sortTh(label, field, style = '') {
+    const active = sortState.field === field;
+    const icon = active ? (sortState.desc ? 'bi-arrow-down' : 'bi-arrow-up') : 'bi-arrow-down-up';
+    return `<th class="sortable-header" style="${style}" onclick="setSort('${field}')">${label}<i class="bi ${icon} sort-icon${active ? ' active' : ''}"></i></th>`;
+}
+
+const SEVERITY_META = {
+    High:   { label: 'High Severity',   icon: 'bi-exclamation-triangle-fill', color: '#ef4444' },
+    Medium: { label: 'Medium Severity', icon: 'bi-exclamation-triangle',      color: '#f97316' },
+    Low:    { label: 'Low Severity',    icon: 'bi-info-circle',               color: '#6b7280' },
+};
+
+const SEVERITY_BADGE = {
+    Critical: 'badge badge-critical',
+    High:   'badge bg-danger',
+    Medium: 'badge bg-warning text-dark',
+    Low:    'badge bg-secondary',
+};
+
+const STATUS_BADGE = {
+    Active:       'badge bg-danger',
+    Acknowledged: 'badge bg-warning text-dark',
+    Resolved:     'badge bg-success',
+};
+
+function renderSummaryCards(summaries) {
+    const container = document.getElementById('summary-cards');
+    if (!summaries || summaries.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+
+    container.innerHTML = summaries.map(s => {
+        const meta   = SEVERITY_META[s.severity] ?? { label: s.severity, icon: 'bi-graph-up-arrow', color: '#6b7280' };
+        const impact = s.totalEstimatedMonthlyImpact > 0
+            ? formatCost(s.totalEstimatedMonthlyImpact, s.currency)
+            : null;
+        return `
+            <div class="col-12 col-sm-6 col-xl-4">
+                <div class="stat-card d-flex align-items-center gap-3" style="cursor:pointer;"
+                     onclick="filterToSeverity('${escHtml(s.severity)}')">
+                    <div class="stat-icon" style="background:${meta.color}22;color:${meta.color};font-size:1.5rem;width:3rem;height:3rem;border-radius:0.75rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i class="bi ${escHtml(meta.icon)}"></i>
+                    </div>
+                    <div class="flex-grow-1 min-width-0">
+                        <div class="stat-label">${escHtml(meta.label)}</div>
+                        <div class="stat-value">${s.count} anomal${s.count !== 1 ? 'ies' : 'y'}</div>
+                        ${impact ? `<div class="stat-delta negative" style="font-size:0.8125rem;">~${escHtml(impact)}/mo excess spend</div>` : ''}
+                    </div>
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function renderAnomalies(items) {
+    const container = document.getElementById('anomalies-container');
+
+    if (!items || items.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-graph-up-arrow"></i>
+                <p>No cost anomalies match your filters.</p>
+            </div>`;
+        return;
+    }
+
+    const rows = items.map(a => {
+        const sevMeta     = SEVERITY_META[a.severity] ?? { label: a.severity, icon: 'bi-info-circle', color: '#6b7280' };
+        const sevBadge    = SEVERITY_BADGE[a.severity] ?? 'badge bg-secondary';
+        const statusBadge = STATUS_BADGE[a.status] ?? 'badge bg-secondary';
+        const increase    = a.baselineDailyAverage > 0.001
+            ? ((a.anomalyDailyAverage - a.baselineDailyAverage) / a.baselineDailyAverage * 100).toFixed(0)
+            : '—';
+        const resolved    = a.status === 'Resolved';
+        const truncated   = a.detail.length > 120;
+        return `
+            <tr id="row-${escHtml(a.id)}" class="${resolved ? 'text-muted' : ''}" data-detail="${escHtml(a.detail)}">
+                <td style="width:1%;white-space:nowrap;">
+                    <span style="color:${sevMeta.color};font-size:1.1rem;"><i class="bi ${escHtml(sevMeta.icon)}"></i></span>
+                </td>
+                <td>
+                    ${a.resourceId
+                        ? `<a href="/resources/${escHtml(a.resourceId)}" class="table-link fw-medium" style="font-size:0.875rem;">${escHtml(a.resourceName)}</a>`
+                        : `<span class="fw-medium" style="font-size:0.875rem;">${escHtml(a.resourceName)}</span>`
+                    }
+                    <div style="font-size:0.75rem;color:#9ca3af;font-family:monospace;">${escHtml(a.resourceGroup)} · ${escHtml(a.subscriptionName || a.subscriptionId)}</div>
+                </td>
+                <td style="white-space:nowrap;">
+                    <span class="${sevBadge}" style="font-size:0.75rem;">${escHtml(a.severity)}</span>
+                </td>
+                <td style="white-space:nowrap;">
+                    <span class="${statusBadge}" style="font-size:0.75rem;">${escHtml(a.status)}</span>
+                </td>
+                <td style="white-space:nowrap;text-align:right;font-size:0.875rem;">
+                    <span class="text-muted">${formatCost(a.baselineDailyAverage, a.currency) ?? '—'}</span>
+                    <i class="bi bi-arrow-right mx-1 text-muted" style="font-size:0.7rem;"></i>
+                    <span class="fw-semibold">${formatCost(a.anomalyDailyAverage, a.currency)}</span>
+                    <span style="font-size:0.75rem;" class="text-muted">/day</span>
+                </td>
+                <td style="white-space:nowrap;text-align:right;font-size:0.875rem;font-weight:600;">
+                    ${increase !== '—' ? `+${escHtml(increase)}%` : '—'}
+                </td>
+                <td style="font-size:0.8125rem;max-width:280px;${truncated ? 'cursor:pointer;' : ''}" ${truncated ? `onclick="toggleDetail('${escHtml(a.id)}')"` : ''}>
+                    ${escHtml(truncated ? a.detail.slice(0, 117) + '…' : a.detail)}
+                    ${truncated ? `<i class="bi bi-chevron-down ms-1 text-muted detail-chevron" style="font-size:0.7rem;vertical-align:middle;"></i>` : ''}
+                </td>
+                <td style="white-space:nowrap;font-size:0.8125rem;">
+                    ${formatDateShort(a.detectedAt)}
+                </td>
+                <td style="white-space:nowrap;width:1%;">
+                    ${renderActionCell(a)}
+                </td>
+            </tr>`;
+    }).join('');
+
+    container.innerHTML = `
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table" style="font-size:0.875rem;">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            ${sortTh('Resource', 'resourceName')}
+                            ${sortTh('Severity', 'severity')}
+                            ${sortTh('Status', 'status')}
+                            ${sortTh('Baseline → Actual', 'anomalyDailyAverage', 'text-align:right;')}
+                            ${sortTh('Increase', 'increase', 'text-align:right;')}
+                            <th>Detail</th>
+                            ${sortTh('Detected', 'detectedAt')}
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </div>`;
+}
+
+function renderActionCell(a) {
+    if (a.status === 'Resolved') {
+        const date = a.resolvedAt ? formatDateShort(a.resolvedAt) : '';
+        return `<span class="badge bg-success" style="font-size:0.7rem;" title="Resolved ${escHtml(date)}">Resolved</span>`;
+    }
+    if (a.status === 'Acknowledged') {
+        return `<span class="badge bg-warning text-dark" style="font-size:0.7rem;">Acknowledged</span>`;
+    }
+    return `<button class="btn btn-sm btn-outline-secondary" onclick="acknowledgeAnomaly('${escHtml(a.id)}', event)" title="Acknowledge">
+        <i class="bi bi-check-lg"></i>
+    </button>`;
+}
+
+function renderPagination() {
+    const bar   = document.getElementById('pagination-bar');
+    const label = document.getElementById('pagination-label');
+    const prev  = document.getElementById('btn-prev');
+    const next  = document.getElementById('btn-next');
+
+    if (totalItems <= PAGE_SIZE) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    bar.style.removeProperty('display');
+    const start = currentPage * PAGE_SIZE + 1;
+    const end   = Math.min((currentPage + 1) * PAGE_SIZE, totalItems);
+    label.textContent = `${start}–${end} of ${totalItems}`;
+    prev.disabled = currentPage === 0;
+    next.disabled = end >= totalItems;
+}
+
+// ─── Actions ────────────────────────────────────────────────────────────────
+
+window.acknowledgeAnomaly = async function (id, event) {
+    if (event) event.preventDefault();
+    const r = await apiFetch(`/api/anomalies/${id}/acknowledge`, { method: 'POST' });
+    if (r.ok || r.status === 204) {
+        const row = document.getElementById(`row-${id}`);
+        if (row) {
+            const actionCell = row.cells[row.cells.length - 1];
+            actionCell.innerHTML = `<span class="badge bg-warning text-dark" style="font-size:0.7rem;">Acknowledged</span>`;
+            // Update status badge
+            const statusCell = row.cells[3];
+            statusCell.innerHTML = `<span class="badge bg-warning text-dark" style="font-size:0.75rem;">Acknowledged</span>`;
+        }
+        showToast('Anomaly acknowledged', 'success');
+        await loadSummary();
+        window.refreshNavBadges?.();
+    } else {
+        showToast('Failed to acknowledge anomaly', 'error');
+    }
+};
+
+window.toggleDetail = function (id) {
+    const row = document.getElementById(`row-${id}`);
+    const existing = document.getElementById(`detail-${id}`);
+    const chevron = row.querySelector('.detail-chevron');
+    if (existing) {
+        existing.remove();
+        if (chevron) { chevron.classList.replace('bi-chevron-up', 'bi-chevron-down'); }
+    } else {
+        const detail = row.dataset.detail;
+        const colCount = row.cells.length;
+        const expansionRow = document.createElement('tr');
+        expansionRow.id = `detail-${id}`;
+        expansionRow.innerHTML = `<td colspan="${colCount}" style="padding-top:0;padding-bottom:0.625rem;background:#f9fafb;border-top:none;">
+            <div style="padding:0.375rem 0.75rem;border-left:3px solid #e5e7eb;font-size:0.8125rem;color:#374151;">${escHtml(detail)}</div>
+        </td>`;
+        row.after(expansionRow);
+        if (chevron) { chevron.classList.replace('bi-chevron-down', 'bi-chevron-up'); }
+    }
+};
+
+window.filterToSeverity = function (severity) {
+    const sel = document.getElementById('filter-severity');
+    sel.value = severity;
+    resetAndLoad();
+};
+
+window.changePage = async function (delta) {
+    currentPage = Math.max(0, currentPage + delta);
+    await loadAnomalies();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;');
+}
+</script>
+}

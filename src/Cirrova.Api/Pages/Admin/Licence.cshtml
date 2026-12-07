@@ -1,0 +1,176 @@
+@page "/platform/licence"
+@{
+    ViewData["Title"] = "Licence";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="platform-layout" class="d-flex gap-4 d-none">
+    <partial name="_PlatformNav" />
+    <div class="flex-grow-1 min-width-0">
+
+    <div class="page-header">
+        <h1>Licence</h1>
+        <div class="text-muted">Platform licence details</div>
+    </div>
+
+    <div class="row">
+        <div class="col-12 col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">
+                    Licence source
+                </div>
+                <div class="card-body d-flex align-items-center gap-2" style="font-size:0.875rem;">
+                    <i id="source-icon" class="bi"></i>
+                    <span id="licence-source-text" class="text-muted">—</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12 col-lg-6">
+            <div class="card mb-4">
+                <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                    Status
+                    <span id="licence-status-badge" class="badge ms-1"></span>
+                </div>
+                <div class="card-body">
+                    <div id="not-configured-message" class="text-muted d-none" style="font-size:0.875rem;">
+                        No licence file has been configured. Set <code>Cirrova:Licence:FilePath</code> and
+                        <code>Cirrova:Licence:PublicKey</code> in application settings to activate licence validation.
+                    </div>
+                    <div id="file-read-error-message" class="text-muted d-none" style="font-size:0.875rem;">
+                        The licence file could not be read. Check that the file exists and is accessible
+                        at the configured path, then restart the application.
+                    </div>
+                    <div id="invalid-message" class="text-muted d-none" style="font-size:0.875rem;">
+                        The licence file could not be validated. The signature may be invalid, the file may be
+                        corrupt, or the public key may not match the key used to issue the licence.
+                        Check the application log for details.
+                    </div>
+                    <dl id="licence-details" class="row mb-0 d-none" style="font-size:0.875rem;">
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Licensed to</dt>
+                        <dd class="col-7 col-md-8 fw-medium mb-2" id="lic-licensed-to"></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Licence ID</dt>
+                        <dd class="col-7 col-md-8 mb-2"><code id="lic-id" style="font-size:0.8rem;"></code></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Issued</dt>
+                        <dd class="col-7 col-md-8 mb-2" id="lic-issued-at"></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Expires</dt>
+                        <dd class="col-7 col-md-8 mb-2" id="lic-expires-at"></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Resources</dt>
+                        <dd class="col-7 col-md-8 mb-2" id="lic-max-resources"></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Tenants</dt>
+                        <dd class="col-7 col-md-8 mb-2" id="lic-max-tenancies"></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">Multi-org</dt>
+                        <dd class="col-7 col-md-8 mb-2" id="lic-multi-org"></dd>
+
+                        <dt class="col-5 col-md-4 text-muted fw-normal">White-label</dt>
+                        <dd class="col-7 col-md-8 mb-0" id="lic-white-label"></dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const user = getCurrentUser();
+    if (!user?.isPlatformAdmin) {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    let data;
+    try {
+        data = await apiGet('/api/admin/licence/');
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    document.getElementById('platform-layout').classList.remove('d-none');
+
+    // Source card
+    const sourceText = document.getElementById('licence-source-text');
+    const sourceIcon = document.getElementById('source-icon');
+    if (data.licenceSource) {
+        if (data.isKeyVaultSource) {
+            sourceIcon.className = 'bi bi-shield-lock';
+            sourceText.textContent = 'Key Vault / Configuration';
+            sourceText.classList.remove('text-muted');
+        } else {
+            sourceIcon.className = 'bi bi-file-earmark-text';
+            sourceText.textContent = data.licenceSource;
+            sourceText.classList.remove('text-muted');
+        }
+    } else {
+        sourceIcon.className = 'bi bi-dash-circle text-muted';
+        sourceText.textContent = 'Not configured';
+    }
+
+    const badge = document.getElementById('licence-status-badge');
+    const statusMap = {
+        'Valid':         { text: 'Valid',             cls: 'bg-success' },
+        'Expired':       { text: 'Expired',           cls: 'bg-warning text-dark' },
+        'Invalid':       { text: 'Invalid',           cls: 'bg-danger' },
+        'FileReadError': { text: 'File Read Error',   cls: 'bg-danger' },
+        'NotConfigured': { text: 'Not Configured',    cls: 'bg-secondary' },
+    };
+    const s = statusMap[data.status] ?? { text: data.status, cls: 'bg-secondary' };
+    badge.textContent = s.text;
+    badge.className   = `badge ms-1 ${s.cls}`;
+
+    if (data.status === 'NotConfigured') {
+        document.getElementById('not-configured-message').classList.remove('d-none');
+        return;
+    }
+    if (data.status === 'FileReadError') {
+        document.getElementById('file-read-error-message').classList.remove('d-none');
+        return;
+    }
+    if (data.status === 'Invalid') {
+        document.getElementById('invalid-message').classList.remove('d-none');
+        return;
+    }
+
+    // Valid or Expired — show details
+    document.getElementById('licence-details').classList.remove('d-none');
+    document.getElementById('lic-licensed-to').textContent = data.licensedTo ?? '—';
+    document.getElementById('lic-id').textContent          = data.licenceId ?? '—';
+    document.getElementById('lic-issued-at').textContent   = data.issuedAt  ? formatDate(data.issuedAt)  : '—';
+
+    const expiresEl = document.getElementById('lic-expires-at');
+    if (data.expiresAt === null || data.expiresAt === undefined) {
+        expiresEl.textContent = 'Perpetual';
+    } else {
+        const expiry = new Date(data.expiresAt);
+        const days   = Math.ceil((expiry - Date.now()) / (1000 * 60 * 60 * 24));
+        expiresEl.textContent = formatDate(data.expiresAt) +
+            (days > 0 ? ` (${days} day${days !== 1 ? 's' : ''} remaining)` : ' (expired)');
+    }
+
+    document.getElementById('lic-max-resources').textContent = data.maxResources != null ? data.maxResources.toLocaleString() : 'Unlimited';
+    document.getElementById('lic-max-tenancies').textContent = data.maxTenancies != null ? data.maxTenancies.toLocaleString() : 'Unlimited';
+    document.getElementById('lic-multi-org').textContent     = data.isMultiOrg   ? 'Enabled' : 'Disabled';
+    document.getElementById('lic-white-label').textContent   = data.isWhiteLabel ? 'Enabled' : 'Disabled';
+});
+</script>
+}

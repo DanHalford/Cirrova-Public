@@ -1,0 +1,259 @@
+@page "/org-settings"
+@{
+    ViewData["Title"] = "Organisation";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>General</h1>
+            <div class="text-muted">Organisation details and cost settings</div>
+        </div>
+
+        <div class="row">
+            <div class="col-12 col-lg-7">
+
+                <!-- Organisation details -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold">Details</div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="text-muted" style="min-width:80px;font-size:0.875rem;">Name</span>
+                            <span id="org-name" class="fw-medium"></span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="text-muted" style="min-width:80px;font-size:0.875rem;">Created</span>
+                            <span id="org-created" style="font-size:0.875rem;"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Branding -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold">Branding</div>
+                    <div class="card-body">
+                        <div id="branding-error" class="alert alert-danger d-none"></div>
+                        <div class="mb-3 d-flex align-items-center gap-3">
+                            <div id="logo-preview" style="width:100px;height:100px;border-radius:8px;border:1px solid #dee2e6;display:flex;align-items:center;justify-content:center;background:#f8f9fa;overflow:hidden;flex-shrink:0;">
+                                <span id="logo-placeholder" class="text-muted" style="font-size:0.8rem;">No logo</span>
+                                <img id="logo-img" src="" alt="Organisation logo" style="width:100px;height:100px;object-fit:contain;display:none;" />
+                            </div>
+                            <div>
+                                <div class="mb-2" style="font-size:0.875rem;">Upload a logo to show on the organisation selector. PNG, JPEG, GIF, WebP, or SVG &mdash; max 512 KB.</div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <label class="btn btn-sm btn-outline-secondary mb-0" style="cursor:pointer;">
+                                        <input type="file" id="logo-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" class="d-none" />
+                                        <span id="logo-upload-label">Upload logo</span>
+                                        <span id="logo-upload-spinner" class="spinner-border spinner-border-sm ms-1 d-none"></span>
+                                    </label>
+                                    <button class="btn btn-sm btn-outline-danger d-none" id="logo-remove-btn">
+                                        <span id="logo-remove-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                                        Remove
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cost settings -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold">Cost settings</div>
+                    <div class="card-body">
+                        <div id="cost-settings-error" class="alert alert-danger d-none"></div>
+                        <div class="mb-3">
+                            <label class="form-label" for="default-currency">Default display currency</label>
+                            <select class="form-select" id="default-currency">
+                                <option value="AUD">AUD — Australian Dollar</option>
+                                <option value="BRL">BRL — Brazilian Real</option>
+                                <option value="CAD">CAD — Canadian Dollar</option>
+                                <option value="CHF">CHF — Swiss Franc</option>
+                                <option value="CNY">CNY — Chinese Yuan</option>
+                                <option value="DKK">DKK — Danish Krone</option>
+                                <option value="EUR">EUR — Euro</option>
+                                <option value="GBP">GBP — British Pound</option>
+                                <option value="HKD">HKD — Hong Kong Dollar</option>
+                                <option value="INR">INR — Indian Rupee</option>
+                                <option value="JPY">JPY — Japanese Yen</option>
+                                <option value="KRW">KRW — Korean Won</option>
+                                <option value="MXN">MXN — Mexican Peso</option>
+                                <option value="NOK">NOK — Norwegian Krone</option>
+                                <option value="NZD">NZD — New Zealand Dollar</option>
+                                <option value="SEK">SEK — Swedish Krona</option>
+                                <option value="SGD">SGD — Singapore Dollar</option>
+                                <option value="USD">USD — US Dollar</option>
+                                <option value="ZAR">ZAR — South African Rand</option>
+                            </select>
+                            <div class="form-text">Used as the fallback currency when a resource's own currency is not available.</div>
+                        </div>
+                        <button class="btn btn-primary btn-sm" id="save-currency-btn">
+                            <span id="save-currency-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                            Save
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    try {
+        const orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        if (!me?.isOwner) {
+            document.getElementById('access-denied').classList.remove('d-none');
+            return;
+        }
+
+        document.getElementById('org-name').textContent    = orgData.name;
+        document.getElementById('org-created').textContent = formatDate(orgData.createdAt);
+
+        // Logo
+        if (orgData.hasLogo) {
+            showLogoImage(`/api/organisations/${org.id}/logo`);
+        }
+
+        const currencySelect = document.getElementById('default-currency');
+        currencySelect.value = orgData.defaultCurrency || 'USD';
+
+        document.getElementById('org-layout').classList.remove('d-none');
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    // Logo management
+    function showLogoImage(url) {
+        document.getElementById('logo-placeholder').style.display = 'none';
+        const img = document.getElementById('logo-img');
+        img.src = url + '?t=' + Date.now();
+        img.style.display = '';
+        document.getElementById('logo-remove-btn').classList.remove('d-none');
+    }
+
+    function clearLogoImage() {
+        document.getElementById('logo-img').style.display = 'none';
+        document.getElementById('logo-img').src = '';
+        document.getElementById('logo-placeholder').style.display = '';
+        document.getElementById('logo-remove-btn').classList.add('d-none');
+    }
+
+    document.getElementById('logo-file').addEventListener('change', async function () {
+        const file = this.files[0];
+        if (!file) return;
+
+        const errorEl = document.getElementById('branding-error');
+        errorEl.classList.add('d-none');
+
+        const label   = document.getElementById('logo-upload-label');
+        const spinner = document.getElementById('logo-upload-spinner');
+        label.textContent = 'Uploading…';
+        spinner.classList.remove('d-none');
+
+        try {
+            const form = new FormData();
+            form.append('file', file);
+            const r = await fetch(`/api/organisations/${org.id}/logo`, {
+                method:  'PUT',
+                headers: { Authorization: 'Bearer ' + getToken() },
+                body:    form
+            });
+            if (r.ok) {
+                showLogoImage(`/api/organisations/${org.id}/logo`);
+            } else {
+                const body = await r.json().catch(() => ({}));
+                errorEl.textContent = body.error || 'Failed to upload logo.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            label.textContent = 'Upload logo';
+            spinner.classList.add('d-none');
+            this.value = '';
+        }
+    });
+
+    document.getElementById('logo-remove-btn').addEventListener('click', async function () {
+        const errorEl = document.getElementById('branding-error');
+        errorEl.classList.add('d-none');
+        const btn     = this;
+        const spinner = document.getElementById('logo-remove-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+
+        try {
+            const r = await fetch(`/api/organisations/${org.id}/logo`, {
+                method:  'DELETE',
+                headers: { Authorization: 'Bearer ' + getToken() }
+            });
+            if (r.ok) {
+                clearLogoImage();
+            } else {
+                errorEl.textContent = 'Failed to remove logo.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('save-currency-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('save-currency-spinner');
+        const errorEl = document.getElementById('cost-settings-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const currency = document.getElementById('default-currency').value;
+        try {
+            const r = await apiPatch(`/api/organisations/${org.id}`, { defaultCurrency: currency });
+            if (r.ok) {
+                const updated = await r.json();
+                const storedOrg = getCurrentOrg();
+                if (storedOrg) {
+                    storedOrg.defaultCurrency = updated.defaultCurrency;
+                    localStorage.setItem('cirrova_org', JSON.stringify(storedOrg));
+                }
+                showToast('Currency updated', 'success');
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to save currency.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+});
+</script>
+}

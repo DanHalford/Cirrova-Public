@@ -1,0 +1,523 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] != null ? ViewData["Title"] + " — Cirrova" : "Cirrova")</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="icon" href="/favicon.ico" />
+</head>
+<body>
+    <div class="d-flex" id="app-wrapper">
+        <!-- Sidebar -->
+        <nav id="sidebar" class="d-flex flex-column flex-shrink-0">
+            <a href="/" class="sidebar-brand d-flex align-items-center text-decoration-none">
+                <img src="/images/cirrova-full-dark.svg" alt="Cirrova" class="sidebar-brand-logo" />
+            </a>
+
+            <ul class="nav flex-column mt-2">
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/" id="nav-dashboard">
+                        <i class="bi bi-speedometer2"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/favourites" id="nav-favourites">
+                        <i class="bi bi-star"></i>
+                        <span>Favourites</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2">
+                    <a class="nav-link sidebar-link" href="/subscriptions" id="nav-subscriptions">
+                        <i class="bi bi-layers"></i>
+                        <span>Subscriptions</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/resource-groups" id="nav-resource-groups">
+                        <i class="bi bi-folder2"></i>
+                        <span>Resource Groups</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/resources" id="nav-resources">
+                        <i class="bi bi-server"></i>
+                        <span>Resources</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2">
+                    <a class="nav-link sidebar-link" href="/cost-detail" id="nav-cost-detail">
+                        <i class="bi bi-graph-up"></i>
+                        <span>Cost Explorer</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/cost-centres" id="nav-cost-centres">
+                        <i class="bi bi-tags"></i>
+                        <span>Cost Centres</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2" id="nav-insights-item">
+                    <a class="nav-link sidebar-link" href="/insights" id="nav-insights">
+                        <i class="bi bi-lightbulb"></i>
+                        <span>Insights</span>
+                        <span class="sidebar-badge d-none" id="nav-insights-badge" title="Active insights"></span>
+                    </a>
+                </li>
+                <li class="nav-item" id="nav-anomalies-item">
+                    <a class="nav-link sidebar-link" href="/anomalies" id="nav-anomalies">
+                        <i class="bi bi-graph-up-arrow"></i>
+                        <span>Anomalies</span>
+                        <span class="sidebar-badge sidebar-badge-alert d-none" id="nav-anomalies-badge" title="Unacknowledged anomalies"></span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/events" id="nav-events">
+                        <i class="bi bi-calendar-event"></i>
+                        <span>Events</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2">
+                    <a class="nav-link sidebar-link" href="/budgets" id="nav-budgets">
+                        <i class="bi bi-piggy-bank"></i>
+                        <span>Budgets</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/reports" id="nav-reports">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                        <span>Reports</span>
+                    </a>
+                </li>
+            </ul>
+
+            <ul class="nav flex-column mt-3">
+                <li class="nav-item d-none" id="nav-org-settings-item">
+                    <a class="nav-link sidebar-link" href="/org-settings" id="nav-organisation">
+                        <i class="bi bi-people"></i>
+                        <span>Organisation Settings</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="sidebar-section-label mt-3 d-none" id="nav-platform-section">Platform</div>
+            <ul class="nav flex-column d-none" id="nav-platform-items">
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/platform" id="nav-platform">
+                        <i class="bi bi-cpu"></i>
+                        <span>Platform</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="mt-auto">
+            @{
+                var websiteUrl = (Configuration["Cirrova:WebsiteUrl"] ?? "").TrimEnd('/');
+                var docsUrl = string.IsNullOrEmpty(websiteUrl) ? null : websiteUrl + "/docs";
+                var beaconAppUrl = Configuration["Cirrova:Beacon:AppUrl"];
+                var beaconSecret = Configuration["Cirrova:Beacon:WebhookSigningSecret"];
+                var beaconConfigured = !string.IsNullOrWhiteSpace(beaconAppUrl) && !string.IsNullOrWhiteSpace(beaconSecret);
+            }
+            @if (docsUrl != null || beaconConfigured)
+            {
+                <div class="dropend mb-1">
+                    <button type="button" id="helpDocsDropdown"
+                            class="btn nav-link sidebar-link w-100 text-start d-flex align-items-center gap-2 border-0"
+                            data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
+                        <i class="bi bi-question-circle" style="width:1rem;text-align:center;flex-shrink:0;font-size:0.9375rem;"></i>
+                        <span class="flex-grow-1">Help &amp; Docs</span>
+                        <i class="bi bi-chevron-right" style="font-size:0.7rem;opacity:0.5;"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-dark ms-1">
+                        @if (docsUrl != null)
+                        {
+                            <li>
+                                <a class="dropdown-item" href="@docsUrl" target="_blank" rel="noopener noreferrer">
+                                    <i class="bi bi-book me-2"></i>Documentation and HOWTOs
+                                </a>
+                            </li>
+                        }
+                        @if (beaconConfigured)
+                        {
+                            @if (docsUrl != null)
+                            {
+                                <li><hr class="dropdown-divider"></li>
+                            }
+                            <li>
+                                <button type="button" class="dropdown-item" onclick="openSupportCaseModal()">
+                                    <i class="bi bi-headset me-2"></i>Create a support case
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+
+                <div class="dropdown dropup sidebar-user">
+                    <button type="button"
+                            class="btn btn-link d-flex align-items-center gap-2 w-100 p-0 text-start"
+                            id="user-menu-btn" data-bs-toggle="dropdown" aria-expanded="false"
+                            style="text-decoration:none;">
+                        <div class="sidebar-avatar" id="user-avatar-initials">?</div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            <div class="sidebar-user-name text-truncate" id="user-display-name">Loading...</div>
+                            <div class="sidebar-user-org text-truncate" id="user-org-name"></div>
+                        </div>
+                        <i class="bi bi-three-dots-vertical flex-shrink-0" style="color:var(--sidebar-section-label);"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-dark mb-2" aria-labelledby="user-menu-btn">
+                        <li>
+                            <a class="dropdown-item" href="/settings/account">
+                                <i class="bi bi-person me-2"></i>Profile
+                            </a>
+                        </li>
+                        <li id="switch-org-item" class="d-none">
+                            <a class="dropdown-item" href="/choose-org">
+                                <i class="bi bi-arrow-left-right me-2"></i>Switch organisation
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item" href="#" onclick="logout(); return false;">
+                                <i class="bi bi-box-arrow-right me-2"></i>Sign out
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main content -->
+        <div class="flex-grow-1 d-flex flex-column min-width-0" id="main-wrapper">
+            <div id="trial-banner" class="d-none alert alert-warning rounded-0 mb-0 py-2 px-4 text-center" role="alert">
+                <i class="bi bi-clock me-2"></i><span id="trial-banner-message"></span>
+                <a href="/org-settings/licence" class="ms-3 alert-link fw-semibold">Subscribe now</a>
+            </div>
+            <div id="credential-failure-banner" class="d-none alert alert-danger rounded-0 mb-0 py-2 px-4 text-center" role="alert">
+                <i class="bi bi-exclamation-circle me-2"></i><span id="credential-failure-banner-message"></span>
+            </div>
+            <div id="main-content" class="flex-grow-1 p-4">
+                @RenderBody()
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Apply saved theme before paint to avoid flash
+        (function () {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-bs-theme', saved);
+        })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <script src="~/js/api.js" asp-append-version="true"></script>
+    <script src="~/js/charts.js" asp-append-version="true"></script>
+    <script src="~/js/recipient-picker.js" asp-append-version="true"></script>
+    <script>
+        async function getLicence(orgId) {
+            const CACHE_KEY = 'cirrova_licence';
+            const TTL = 5 * 60 * 1000;
+            try {
+                const cached = localStorage.getItem(CACHE_KEY);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (parsed.orgId === orgId && Date.now() < parsed.expires) return parsed.data;
+                }
+                const r = await apiFetch(`/api/organisations/${orgId}/licence`);
+                if (!r.ok) return null;
+                const data = await r.json();
+                localStorage.setItem(CACHE_KEY, JSON.stringify({ orgId, data, expires: Date.now() + TTL }));
+                return data;
+            } catch {
+                return null;
+            }
+        }
+    </script>
+    <script>
+        // Highlight active nav link
+        (function () {
+            const path = window.location.pathname;
+            const map = {
+                '/': 'nav-dashboard',
+                '/resources': 'nav-resources',
+                '/cost-detail': 'nav-cost-detail',
+                '/cost-centres': 'nav-cost-centres',
+                '/subscriptions': 'nav-subscriptions',
+                '/resource-groups': 'nav-resource-groups',
+                '/runs': 'nav-organisation',
+                '/favourites': 'nav-favourites',
+                '/insights': 'nav-insights',
+                '/reports': 'nav-reports',
+                '/anomalies': 'nav-anomalies',
+                '/budgets': 'nav-budgets',
+                '/events': 'nav-events',
+                '/org-settings': 'nav-organisation',
+                '/platform': 'nav-platform',
+            };
+            const key = Object.keys(map).reverse().find(k => path === k || (k !== '/' && path.startsWith(k)));
+            if (key) document.getElementById(map[key])?.classList.add('active');
+        })();
+
+        // Refresh the sidebar count badges. Exposed globally so pages can call it after an
+        // action that changes the counts (acknowledging an anomaly, dismissing an insight).
+        window.refreshNavBadges = async function () {
+            const apply = (el, count, label) => {
+                if (!el) return;
+                if (!count || count < 1) {
+                    el.classList.add('d-none');
+                    el.textContent = '';
+                    return;
+                }
+                el.textContent = count > 99 ? '99+' : String(count);
+                el.title = `${count} ${label}`;
+                el.classList.remove('d-none');
+            };
+
+            try {
+                const counts = await apiGet('/api/nav/badge-counts');
+                apply(document.getElementById('nav-anomalies-badge'), counts.anomalies, 'unacknowledged anomalies');
+                apply(document.getElementById('nav-insights-badge'), counts.insights, 'active insights');
+            } catch {
+                // Nav chrome only — leave the badges hidden rather than disturbing the page.
+            }
+        };
+
+        // Populate user info and org switcher in sidebar
+        document.addEventListener('DOMContentLoaded', function () {
+            if (!requireAuth()) return;
+            const user = getCurrentUser();
+            const org = getCurrentOrg();
+            if (user) {
+                document.getElementById('user-display-name').textContent = user.displayName || user.email;
+                const initials = (user.displayName || user.email || '?').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+                document.getElementById('user-avatar-initials').textContent = initials;
+            }
+            if (org) {
+                document.getElementById('user-org-name').textContent = org.name;
+            }
+
+            // Show Organisation Settings only for org owners
+            if (org?.isOwner) {
+                document.getElementById('nav-org-settings-item').classList.remove('d-none');
+            }
+
+            // Show Platform section for platform admins
+            if (user?.isPlatformAdmin) {
+                document.getElementById('nav-platform-section').classList.remove('d-none');
+                document.getElementById('nav-platform-items').classList.remove('d-none');
+            }
+
+            // Show "Switch organisation" only for multi-org users.
+            const orgs = getOrgList();
+            if (orgs && orgs.length > 1) {
+                document.getElementById('switch-org-item').classList.remove('d-none');
+            }
+
+            // Apply licence-based nav and banner
+            if (org && org.id) {
+                getLicence(org.id).then(licence => {
+                    if (!licence) return;
+
+                    const level = licence.licenceLevel;
+                    if (level === 'Core' || level === 'None') {
+                        document.getElementById('nav-insights-item')?.classList.add('d-none');
+                        document.getElementById('nav-anomalies-item')?.classList.add('d-none');
+                    } else {
+                        refreshNavBadges();
+                    }
+
+                    if (licence.isTrial && !licence.isExpired) {
+                        const days = licence.trialDaysRemaining;
+                        let message;
+                        if (days == null) {
+                            message = 'You are on a Cirrova trial.';
+                        } else if (days === 0) {
+                            message = 'Your Cirrova trial expires today.';
+                        } else if (days === 1) {
+                            message = 'You have 1 day remaining in your Cirrova trial.';
+                        } else {
+                            message = `You have ${days} days remaining in your Cirrova trial.`;
+                        }
+                        document.getElementById('trial-banner-message').textContent = message;
+                        document.getElementById('trial-banner').classList.remove('d-none');
+                    }
+                }).catch(() => {});
+
+                // Show credential failure banner to org owners only.
+                if (org.isOwner) {
+                    (async () => {
+                        try {
+                            const failures = await apiFetch('/api/tenancies/credential-failures');
+                            if (failures.ok) {
+                                const list = await failures.json();
+                                if (list.length > 0) {
+                                    const bannerEl = document.getElementById('credential-failure-banner');
+                                    const msgEl    = document.getElementById('credential-failure-banner-message');
+                                    if (list.length === 1) {
+                                        msgEl.innerHTML = `Azure credentials for <strong>${escHtml(list[0].name)}</strong> are failing. <a href="/org-settings/tenancies/${list[0].id}" class="alert-link fw-semibold ms-1">Fix now &rarr;</a>`;
+                                    } else {
+                                        const links = list.map(t => `<a href="/org-settings/tenancies/${t.id}" class="alert-link fw-semibold">${escHtml(t.name)}</a>`).join(', ');
+                                        msgEl.innerHTML = `Azure credentials are failing for ${list.length} tenants: ${links}`;
+                                    }
+                                    bannerEl.classList.remove('d-none');
+                                }
+                            }
+                        } catch {}
+                    })();
+                }
+            }
+        });
+    </script>
+    <!-- Support case modal -->
+    <div class="modal fade" id="supportCaseModal" tabindex="-1" aria-labelledby="supportCaseModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="supportCaseModalLabel">
+                        <i class="bi bi-headset me-2"></i>Create a support case
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="supportCaseModalBody">
+                    <div id="supportCaseForm">
+                        <div class="mb-3">
+                            <label for="supportCaseType" class="form-label">Type</label>
+                            <select class="form-select" id="supportCaseType">
+                                <option value="Support">Support — general how-to or usage questions</option>
+                                <option value="Bug">Bug — reproducible product defect</option>
+                                <option value="FeatureRequest">Feature request — enhancement or capability</option>
+                                <option value="Billing">Billing — subscription, payment, or invoice</option>
+                                <option value="Onboarding">Onboarding — setup or first-use issues</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="supportCaseSubject" class="form-label">Subject <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="supportCaseSubject" placeholder="Brief summary of the issue" maxlength="200" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="supportCaseDescription" class="form-label">Description</label>
+                            <textarea class="form-control" id="supportCaseDescription" rows="5"
+                                      placeholder="Steps to reproduce, error messages, expected vs actual behaviour…"></textarea>
+                        </div>
+                        <div class="text-muted small">
+                            <i class="bi bi-info-circle me-1"></i>The current page and your browser information will be included automatically.
+                        </div>
+                    </div>
+                    <div id="supportCaseSuccess" class="d-none text-center py-3">
+                        <i class="bi bi-check-circle-fill text-success" style="font-size:2.5rem;"></i>
+                        <p class="mt-3 mb-1 fw-semibold">Case submitted</p>
+                        <p class="text-muted small mb-0">Our team will be in touch. Your case reference is <span id="supportCaseCaseId" class="font-monospace"></span>.</p>
+                    </div>
+                    <div id="supportCaseError" class="alert alert-danger d-none mt-2" role="alert">
+                        <i class="bi bi-exclamation-triangle me-2"></i><span id="supportCaseErrorMessage"></span>
+                    </div>
+                </div>
+                <div class="modal-footer" id="supportCaseFooter">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="supportCaseSubmitBtn" onclick="submitSupportCase()">
+                        Submit case
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function openSupportCaseModal() {
+            document.getElementById('supportCaseSubject').value = '';
+            document.getElementById('supportCaseDescription').value = '';
+            document.getElementById('supportCaseType').value = 'Support';
+            document.getElementById('supportCaseForm').classList.remove('d-none');
+            document.getElementById('supportCaseSuccess').classList.add('d-none');
+            document.getElementById('supportCaseError').classList.add('d-none');
+            document.getElementById('supportCaseFooter').classList.remove('d-none');
+            document.getElementById('supportCaseSubmitBtn').disabled = false;
+            const modal = new bootstrap.Modal(document.getElementById('supportCaseModal'));
+            modal.show();
+        }
+
+        // Position the Help & Docs dropend menu using fixed coordinates so the
+        // sidebar's overflow-y: auto doesn't clip it.
+        document.addEventListener('DOMContentLoaded', function () {
+            const toggle = document.getElementById('helpDocsDropdown');
+            if (!toggle) return;
+            const menu = toggle.closest('.dropend').querySelector('.dropdown-menu');
+            toggle.addEventListener('show.bs.dropdown', function () {
+                const rect = toggle.getBoundingClientRect();
+                menu.style.position = 'fixed';
+                menu.style.top = rect.top + 'px';
+                menu.style.left = rect.right + 4 + 'px';
+                menu.style.transform = 'none';
+                menu.style.zIndex = '1055';
+            });
+            toggle.addEventListener('hidden.bs.dropdown', function () {
+                menu.style.position = '';
+                menu.style.top = '';
+                menu.style.left = '';
+            });
+        });
+
+        async function submitSupportCase() {
+            const subject = document.getElementById('supportCaseSubject').value.trim();
+            const description = document.getElementById('supportCaseDescription').value.trim();
+            const type = document.getElementById('supportCaseType').value;
+            const errEl = document.getElementById('supportCaseError');
+            const errMsg = document.getElementById('supportCaseErrorMessage');
+
+            errEl.classList.add('d-none');
+
+            if (!subject) {
+                errMsg.textContent = 'Please enter a subject.';
+                errEl.classList.remove('d-none');
+                return;
+            }
+
+            const btn = document.getElementById('supportCaseSubmitBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status"></span>Submitting…';
+
+            try {
+                const r = await apiFetch('/api/support/cases', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        subject,
+                        description: description || null,
+                        type,
+                        page: window.location.href,
+                        userAgent: navigator.userAgent
+                    })
+                });
+
+                if (r.ok) {
+                    const data = await r.json();
+                    const ref = data.caseId ? data.caseId.slice(0, 8).toUpperCase() : '—';
+                    document.getElementById('supportCaseCaseId').textContent = ref;
+                    document.getElementById('supportCaseForm').classList.add('d-none');
+                    document.getElementById('supportCaseSuccess').classList.remove('d-none');
+                    document.getElementById('supportCaseFooter').classList.add('d-none');
+                } else {
+                    const err = await r.json().catch(() => ({}));
+                    errMsg.textContent = err.error || 'Something went wrong. Please try again.';
+                    errEl.classList.remove('d-none');
+                    btn.disabled = false;
+                    btn.textContent = 'Submit case';
+                }
+            } catch {
+                errMsg.textContent = 'Could not reach the server. Please check your connection and try again.';
+                errEl.classList.remove('d-none');
+                btn.disabled = false;
+                btn.textContent = 'Submit case';
+            }
+        }
+    </script>
+    @RenderSection("Scripts", required: false)
+</body>
+</html>

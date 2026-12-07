@@ -1,0 +1,402 @@
+@page "/platform/logs"
+@{
+    ViewData["Title"] = "Platform — Activity Log";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="platform-layout" class="d-flex gap-4 d-none">
+    <partial name="_PlatformNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>Activity log</h1>
+                <div class="text-muted">Search and filter audit events across the entire platform</div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body py-2">
+                <div class="row g-2 align-items-end mb-2">
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">From</label>
+                        <input type="datetime-local" id="from-date" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label form-label-sm mb-1">To</label>
+                        <input type="datetime-local" id="to-date" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label form-label-sm mb-1">Level</label>
+                        <select id="level-filter" class="form-select form-select-sm">
+                            <option value="">All levels</option>
+                            <option value="Information">Information</option>
+                            <option value="Warning">Warning</option>
+                            <option value="Error">Error</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label form-label-sm mb-1">Event type</label>
+                        <select id="event-type-filter" class="form-select form-select-sm">
+                            <option value="">All events</option>
+                            <optgroup label="Authentication">
+                                <option value="UserLoggedIn">User logged in</option>
+                                <option value="UserLoginFailed">Login failed</option>
+                                <option value="ApiKeyUsed">API key used</option>
+                                <option value="ApiKeyAuthFailed">API key auth failed</option>
+                            </optgroup>
+                            <optgroup label="Organisation">
+                                <option value="OrganisationCreated">Organisation created</option>
+                                <option value="OrganisationRenamed">Organisation renamed</option>
+                                <option value="OrganisationDeleted">Organisation deleted</option>
+                                <option value="OrganisationSsoConfigChanged">SSO config changed</option>
+                                <option value="OrganisationLogoChanged">Logo changed</option>
+                                <option value="OrganisationMfaEnforcementChanged">MFA enforcement changed</option>
+                            </optgroup>
+                            <optgroup label="Users">
+                                <option value="UserInvited">User invited</option>
+                                <option value="InviteEmailSent">Invite email sent</option>
+                                <option value="UserRoleChanged">User org role changed</option>
+                                <option value="UserTenancyRoleChanged">User tenant role changed</option>
+                                <option value="UserTenancyAccessRevoked">User tenant access revoked</option>
+                                <option value="UserDeleted">User deleted</option>
+                                <option value="MfaEnrolled">MFA enrolled</option>
+                                <option value="MfaRemoved">MFA removed</option>
+                                <option value="PasskeyRegistered">Passkey added</option>
+                                <option value="PasskeyRemoved">Passkey removed</option>
+                            </optgroup>
+                            <optgroup label="Tenants">
+                                <option value="TenancyCreated">Tenant added</option>
+                                <option value="TenancyDeleted">Tenant removed</option>
+                            </optgroup>
+                            <optgroup label="Snapshots">
+                                <option value="SnapshotRunTriggered">Snapshot run triggered</option>
+                                <option value="SnapshotRunStarted">Snapshot run started</option>
+                                <option value="SnapshotRunCompleted">Snapshot run completed</option>
+                                <option value="SnapshotRunFailed">Snapshot run failed</option>
+                                <option value="SnapshotRunPurged">Snapshot run purged</option>
+                            </optgroup>
+                            <optgroup label="Budgets">
+                                <option value="BudgetCreated">Budget created</option>
+                                <option value="BudgetUpdated">Budget updated</option>
+                                <option value="BudgetDeleted">Budget deleted</option>
+                            </optgroup>
+                            <optgroup label="Reports">
+                                <option value="ReportCreated">Report created</option>
+                                <option value="ReportRunTriggered">Report run triggered</option>
+                                <option value="ReportDeleted">Report deleted</option>
+                            </optgroup>
+                            <optgroup label="Anomalies">
+                                <option value="AnomalyRaised">Anomaly raised</option>
+                                <option value="AnomalyAcknowledged">Anomaly acknowledged</option>
+                            </optgroup>
+                            <optgroup label="Insights">
+                                <option value="InsightRaised">Insight raised</option>
+                                <option value="InsightActionTaken">Insight action taken</option>
+                            </optgroup>
+                        </select>
+                    </div>
+                </div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-4">
+                        <label class="form-label form-label-sm mb-1">Organisation</label>
+                        <select id="org-filter" class="form-select form-select-sm">
+                            <option value="">All organisations</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label form-label-sm mb-1">Search</label>
+                        <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search messages…" />
+                    </div>
+                    <div class="col-md-auto d-flex align-items-center pt-3">
+                        <div class="form-check form-check-sm mb-0">
+                            <input class="form-check-input" type="checkbox" id="platform-only-check" />
+                            <label class="form-check-label small" for="platform-only-check">Platform / backend only</label>
+                        </div>
+                    </div>
+                    <div class="col-auto ms-auto">
+                        <button class="btn btn-primary btn-sm" id="search-btn">
+                            <i class="bi bi-search me-1"></i>Search
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th data-col="timestamp" style="width:160px;cursor:pointer;user-select:none">Time <i class="sort-icon bi bi-arrow-down text-muted"></i></th>
+                            <th data-col="level" style="width:90px;cursor:pointer;user-select:none">Level <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
+                            <th data-col="eventType" style="width:180px;cursor:pointer;user-select:none">Event <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
+                            <th data-col="renderedMessage" style="cursor:pointer;user-select:none">Message <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
+                            <th data-col="organisationId" style="width:140px;cursor:pointer;user-select:none">Organisation <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
+                            <th style="width:40px"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="logs-tbody">
+                        <tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div id="no-results" class="empty-state d-none">
+                <i class="bi bi-journal-x"></i>
+                <p>No log entries found for the selected filters.</p>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Log detail modal -->
+<div class="modal fade" id="log-detail-modal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Log entry details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="log-detail-body"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const user = getCurrentUser();
+    if (!user?.isPlatformAdmin) {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    document.getElementById('platform-layout').classList.remove('d-none');
+
+    // Populate the organisation filter dropdown
+    const orgFilter = document.getElementById('org-filter');
+    const orgNames = {};
+    try {
+        const orgs = await apiGet('/api/admin/platform/organisations');
+        orgs.sort((a, b) => a.name.localeCompare(b.name));
+        for (const org of orgs) {
+            orgNames[org.id] = org.name;
+            const opt = document.createElement('option');
+            opt.value = org.id;
+            opt.textContent = org.name;
+            orgFilter.appendChild(opt);
+        }
+    } catch { /* proceed without org list */ }
+
+    // Default time window: last 24 hours
+    const now = new Date();
+    const yesterday = new Date(now - 86400000);
+    document.getElementById('to-date').value   = toLocalDatetimeInput(now);
+    document.getElementById('from-date').value = toLocalDatetimeInput(yesterday);
+
+    // Disable org filter when platform-only is checked
+    document.getElementById('platform-only-check').addEventListener('change', function () {
+        orgFilter.disabled = this.checked;
+        if (this.checked) orgFilter.value = '';
+    });
+
+    // Sort state — default matches the KQL order (newest first)
+    let allRows = [];
+    let sortCol = 'timestamp';
+    let sortDir = 'desc';
+
+    // Wire up sortable column headers
+    document.querySelectorAll('th[data-col]').forEach(th => {
+        th.addEventListener('click', () => {
+            const col = th.dataset.col;
+            if (sortCol === col) {
+                sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortCol = col;
+                sortDir = 'asc';
+            }
+            updateSortHeaders();
+            renderRows();
+        });
+    });
+
+    await loadLogs();
+
+    document.getElementById('search-btn').addEventListener('click', loadLogs);
+    document.getElementById('search-input').addEventListener('keydown', e => {
+        if (e.key === 'Enter') loadLogs();
+    });
+
+    async function loadLogs() {
+        const tbody = document.getElementById('logs-tbody');
+        const noResults = document.getElementById('no-results');
+        tbody.innerHTML = '<tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>';
+        noResults.classList.add('d-none');
+
+        const from         = document.getElementById('from-date').value;
+        const to           = document.getElementById('to-date').value;
+        const level        = document.getElementById('level-filter').value;
+        const eventType    = document.getElementById('event-type-filter').value;
+        const search       = document.getElementById('search-input').value.trim();
+        const orgId        = orgFilter.value;
+        const platformOnly = document.getElementById('platform-only-check').checked;
+
+        const params = new URLSearchParams({ take: 200 });
+        if (from)         params.set('from',         new Date(from).toISOString());
+        if (to)           params.set('to',           new Date(to).toISOString());
+        if (level)        params.set('level',        level);
+        if (eventType)    params.set('eventType',    eventType);
+        if (search)       params.set('search',       search);
+        if (orgId)        params.set('orgId',        orgId);
+        if (platformOnly) params.set('platformOnly', 'true');
+
+        try {
+            allRows = await apiGet(`/api/admin/platform/logs?${params}`) ?? [];
+            renderRows();
+        } catch (err) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-danger p-3">Failed to load logs: ${escHtml(err.message)}</td></tr>`;
+        }
+    }
+
+    function renderRows() {
+        const tbody = document.getElementById('logs-tbody');
+        const noResults = document.getElementById('no-results');
+
+        if (!allRows.length) {
+            tbody.innerHTML = '';
+            noResults.classList.remove('d-none');
+            return;
+        }
+
+        noResults.classList.add('d-none');
+
+        const sorted = [...allRows].sort((a, b) => {
+            let av = a[sortCol] ?? '';
+            let bv = b[sortCol] ?? '';
+            if (sortCol === 'timestamp') {
+                av = new Date(av);
+                bv = new Date(bv);
+            } else {
+                av = String(av).toLowerCase();
+                bv = String(bv).toLowerCase();
+            }
+            const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+            return sortDir === 'asc' ? cmp : -cmp;
+        });
+
+        tbody.innerHTML = '';
+        sorted.forEach(row => {
+            const orgLabel = row.organisationId
+                ? (orgNames[row.organisationId] ?? `<span class="text-muted font-monospace" style="font-size:0.75rem">${escHtml(row.organisationId)}</span>`)
+                : '<span class="badge bg-secondary-subtle text-secondary-emphasis" style="font-size:0.7rem">Platform</span>';
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="text-nowrap text-muted" style="font-size:0.8rem">${formatDateTime(row.timestamp)}</td>
+                <td>${levelBadge(row.level)}</td>
+                <td><span class="text-muted" style="font-size:0.8rem">${escHtml(row.eventType ?? '')}</span></td>
+                <td style="font-size:0.85rem">${escHtml(row.renderedMessage ?? '')}</td>
+                <td style="font-size:0.8rem">${orgLabel}</td>
+                <td class="text-end">
+                    <button class="btn btn-sm btn-link text-muted p-0" title="View details">
+                        <i class="bi bi-three-dots-vertical"></i>
+                    </button>
+                </td>
+            `;
+            tr.querySelector('button').addEventListener('click', () => showDetail(row));
+            tbody.appendChild(tr);
+        });
+    }
+
+    function updateSortHeaders() {
+        document.querySelectorAll('th[data-col]').forEach(th => {
+            const icon = th.querySelector('.sort-icon');
+            const col  = th.dataset.col;
+            if (col === sortCol) {
+                icon.className = `sort-icon bi ${sortDir === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down'} text-muted`;
+            } else {
+                icon.className = 'sort-icon bi bi-arrow-down-up text-muted opacity-50';
+            }
+        });
+    }
+
+    function showDetail(row) {
+        const body = document.getElementById('log-detail-body');
+
+        const orgDisplay = row.organisationId
+            ? (orgNames[row.organisationId]
+                ? `${escHtml(orgNames[row.organisationId])} <span class="text-muted font-monospace small">(${escHtml(row.organisationId)})</span>`
+                : escHtml(row.organisationId))
+            : '<span class="badge bg-secondary-subtle text-secondary-emphasis">Platform</span>';
+
+        const fields = [
+            ['Time',           formatDateTime(row.timestamp)],
+            ['Level',          levelBadge(row.level)],
+            ['Event type',     escHtml(row.eventType ?? '—')],
+            ['Organisation',   orgDisplay],
+            ['Message',        `<span style="font-size:0.9rem">${escHtml(row.renderedMessage ?? '—')}</span>`],
+            ['User ID',        escHtml(row.userId    ?? '—')],
+            ['IP address',     escHtml(row.ipAddress ?? '—')],
+            ['User agent',     `<span style="font-size:0.8rem;word-break:break-all">${escHtml(row.userAgent ?? '—')}</span>`],
+        ];
+
+        let html = '<dl class="row mb-0">';
+        for (const [label, value] of fields) {
+            html += `<dt class="col-sm-3 text-muted fw-normal small">${label}</dt><dd class="col-sm-9 mb-2">${value}</dd>`;
+        }
+        html += '</dl>';
+
+        if (row.exception) {
+            html += `<hr class="my-2"><p class="text-muted mb-1 small">Exception</p>`;
+            html += `<pre class="small bg-body-secondary p-2 rounded mb-0" style="white-space:pre-wrap;word-break:break-all">${escHtml(row.exception)}</pre>`;
+        }
+
+        if (row.properties) {
+            let props = null;
+            try { props = JSON.parse(row.properties); } catch { /* ignore */ }
+            if (props && typeof props === 'object' && Object.keys(props).length > 0) {
+                html += `<hr class="my-2"><p class="text-muted mb-1 small">Additional properties</p><dl class="row mb-0">`;
+                for (const [k, v] of Object.entries(props)) {
+                    html += `<dt class="col-sm-3 text-muted fw-normal small">${escHtml(k)}</dt><dd class="col-sm-9 mb-2 small">${escHtml(String(v))}</dd>`;
+                }
+                html += '</dl>';
+            }
+        }
+
+        body.innerHTML = html;
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('log-detail-modal')).show();
+    }
+
+    function levelBadge(level) {
+        const map = {
+            Information: 'bg-info-subtle text-info-emphasis',
+            Warning:     'bg-warning-subtle text-warning-emphasis',
+            Error:       'bg-danger-subtle text-danger-emphasis',
+            Fatal:       'bg-danger text-white',
+        };
+        const cls = map[level] ?? 'bg-secondary-subtle text-secondary-emphasis';
+        return `<span class="badge ${cls}" style="font-size:0.75rem">${escHtml(level ?? '')}</span>`;
+    }
+
+    function toLocalDatetimeInput(date) {
+        const pad = n => String(n).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    }
+
+    function formatDateTime(iso) {
+        const d = new Date(iso);
+        return d.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' });
+    }
+
+    function escHtml(str) {
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+});
+</script>

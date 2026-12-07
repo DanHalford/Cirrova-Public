@@ -1,0 +1,802 @@
+@page "/platform/organisations"
+@{
+    ViewData["Title"] = "Platform — Organisations";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="platform-layout" class="d-flex gap-4 d-none">
+    <partial name="_PlatformNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>Organisations</h1>
+                <div class="text-muted">Create and manage organisations across the platform</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="create-org-btn">
+                <i class="bi bi-plus-lg me-1"></i>New organisation
+            </button>
+        </div>
+
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Slug</th>
+                            <th>Members</th>
+                            <th>Created</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="orgs-tbody">
+                        <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Create organisation modal -->
+<div class="modal fade" id="createOrgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">New organisation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="create-org-error" class="alert alert-danger d-none"></div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="new-org-name">Organisation name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="new-org-name" placeholder="Acme Corp" maxlength="200" />
+                </div>
+
+                <hr />
+                <p class="text-muted mb-3" style="font-size:0.875rem;">
+                    Optionally create an initial user to assign as the owner of this organisation.
+                    Leave blank to create the organisation without any members.
+                </p>
+
+                <div class="mb-3">
+                    <label class="form-label" for="new-user-email">Owner email address</label>
+                    <input type="email" class="form-control" id="new-user-email" placeholder="owner@example.com" />
+                </div>
+                <div class="mb-3" id="new-user-display-name-row">
+                    <label class="form-label" for="new-user-display-name">Owner display name</label>
+                    <input type="text" class="form-control" id="new-user-display-name" placeholder="Jane Smith" />
+                </div>
+                <div class="mb-1" id="new-user-sso-row">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="new-user-sso-only" />
+                        <label class="form-check-label" for="new-user-sso-only">SSO-only account (no password)</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="create-org-confirm-btn">
+                    <span id="create-org-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Create
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Rename organisation modal -->
+<div class="modal fade" id="renameOrgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Rename organisation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="rename-org-error" class="alert alert-danger d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="rename-org-name">New name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="rename-org-name" maxlength="200" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="rename-org-confirm-btn">
+                    <span id="rename-org-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Manage members modal -->
+<div class="modal fade" id="membersModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="members-modal-title">Members</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="members-error" class="alert alert-danger d-none"></div>
+
+                <div class="mb-3 d-flex gap-2">
+                    <input type="email" class="form-control form-control-sm" id="member-email" placeholder="Email address" />
+                    <input type="text" class="form-control form-control-sm" id="member-display-name" placeholder="Display name (new users)" />
+                    <button class="btn btn-primary btn-sm flex-shrink-0" id="add-member-btn">
+                        <span id="add-member-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                        Add
+                    </button>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>User</th>
+                                <th>Role</th>
+                                <th>Joined</th>
+                                <th>Last seen</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="members-list-tbody">
+                            <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete organisation modal -->
+<div class="modal fade" id="deleteOrgModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete organisation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="delete-org-error" class="alert alert-danger d-none"></div>
+                <p>Are you sure you want to delete <strong id="delete-org-name"></strong>?</p>
+                <p class="text-muted" style="font-size:0.875rem;">
+                    All tenants, resources, cost data, snapshot runs, and members will be permanently deleted.
+                    User accounts with no remaining organisation memberships will also be deleted.
+                    This action cannot be undone.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="delete-org-confirm-btn">
+                    <span id="delete-org-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Seed demo data modal -->
+<div class="modal fade" id="seedDemoModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Seed demo data</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="seed-demo-error" class="alert alert-danger d-none"></div>
+                <p>Generate 6 months of synthetic data for <strong id="seed-demo-org-name"></strong>?</p>
+                <p class="text-muted" style="font-size:0.875rem;">
+                    This will write resources, daily costs, metric data points, and 26 weeks of
+                    historical snapshot runs. All writes are idempotent — safe to run again at any time.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="seed-demo-confirm-btn">
+                    <span id="seed-demo-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Seed
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Licence settings modal -->
+<div class="modal fade" id="licenceModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="licence-modal-title">Licence settings</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="licence-error" class="alert alert-danger d-none"></div>
+                <p class="text-muted mb-3" style="font-size:0.875rem;">
+                    Leave numeric limits blank for unlimited. Leave expiry blank for no expiry.
+                </p>
+
+                <div class="mb-3">
+                    <label class="form-label" for="licence-level">Licence type</label>
+                    <select class="form-select" id="licence-level">
+                        <option value="0">None</option>
+                        <option value="1">Trial</option>
+                        <option value="2">Core</option>
+                        <option value="3">Control</option>
+                        <option value="4">Enterprise</option>
+                    </select>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label" for="licence-max-resources">Max resources</label>
+                        <input type="number" class="form-control" id="licence-max-resources" min="0" placeholder="Unlimited" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" for="licence-max-tenancies">Max tenants</label>
+                        <input type="number" class="form-control" id="licence-max-tenancies" min="0" placeholder="Unlimited" />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="licence-expires-at">Licence expiry</label>
+                    <input type="date" class="form-control" id="licence-expires-at" />
+                </div>
+
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary btn-sm" id="licence-save-btn">
+                    <span id="licence-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const user = getCurrentUser();
+    if (!user?.isPlatformAdmin) {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    document.getElementById('platform-layout').classList.remove('d-none');
+
+    let orgs = [];
+    let activeOrgId = null;
+
+    async function loadOrgs() {
+        try {
+            orgs = await apiGet('/api/admin/platform/organisations');
+            renderOrgs();
+        } catch {
+            document.getElementById('orgs-tbody').innerHTML =
+                '<tr><td colspan="5" class="text-muted text-center py-3">Failed to load organisations.</td></tr>';
+        }
+    }
+
+    function renderOrgs() {
+        const tbody = document.getElementById('orgs-tbody');
+        if (orgs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No organisations found.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = orgs.map(o => `
+            <tr data-id="${o.id}">
+                <td class="fw-medium">${escapeHtml(o.name)}</td>
+                <td><code>${escapeHtml(o.slug)}</code></td>
+                <td id="member-count-${o.id}">—</td>
+                <td>${formatDate(o.createdAt)}</td>
+                <td class="text-end">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" onclick="openMembers('${o.id}', '${escapeHtml(o.name)}'); return false;"><i class="bi bi-people me-2"></i>Members</a></li>
+                            <li><a class="dropdown-item" href="#" onclick="openLicence('${o.id}'); return false;"><i class="bi bi-key me-2"></i>Licence</a></li>
+                            <li><a class="dropdown-item" href="#" onclick="openRename('${o.id}', '${escapeHtml(o.name)}'); return false;"><i class="bi bi-pencil me-2"></i>Rename</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="#" onclick="sendToBeacon('${o.id}', '${escapeHtml(o.name)}'); return false;"><i class="bi bi-broadcast me-2"></i>Send to Beacon</a></li>
+                            ${o.isDemo ? `<li><hr class="dropdown-divider"></li><li><a class="dropdown-item" href="#" onclick="openSeedDemo('${o.id}', '${escapeHtml(o.name)}'); return false;"><i class="bi bi-database-fill-up me-2"></i>Seed demo data</a></li>` : ''}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-danger" href="#" onclick="openDelete('${o.id}', '${escapeHtml(o.name)}'); return false;"><i class="bi bi-trash me-2"></i>Delete</a></li>
+                        </ul>
+                    </div>
+                </td>
+            </tr>
+        `).join('');
+
+        // Load member counts in the background
+        orgs.forEach(o => loadMemberCount(o.id));
+    }
+
+    async function loadMemberCount(orgId) {
+        try {
+            const org = await apiGet(`/api/organisations/${orgId}`);
+            const el = document.getElementById(`member-count-${orgId}`);
+            if (el) el.textContent = org.members?.length ?? 0;
+        } catch { /* non-critical */ }
+    }
+
+    function formatDate(iso) {
+        if (!iso) return '—';
+        return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    }
+
+    function escapeHtml(str) {
+        const d = document.createElement('div');
+        d.textContent = str;
+        return d.innerHTML;
+    }
+
+    // ── Create organisation ───────────────────────────────────────────────────
+
+    const createModal = new bootstrap.Modal(document.getElementById('createOrgModal'));
+
+    document.getElementById('create-org-btn').addEventListener('click', () => {
+        document.getElementById('new-org-name').value = '';
+        document.getElementById('new-user-email').value = '';
+        document.getElementById('new-user-display-name').value = '';
+        document.getElementById('new-user-sso-only').checked = false;
+        document.getElementById('create-org-error').classList.add('d-none');
+        createModal.show();
+        setTimeout(() => document.getElementById('new-org-name').focus(), 300);
+    });
+
+    document.getElementById('create-org-confirm-btn').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('create-org-spinner');
+        const errorEl = document.getElementById('create-org-error');
+        const name = document.getElementById('new-org-name').value.trim();
+        const email = document.getElementById('new-user-email').value.trim();
+        const displayName = document.getElementById('new-user-display-name').value.trim();
+        const ssoOnly = document.getElementById('new-user-sso-only').checked;
+
+        if (!name) {
+            errorEl.textContent = 'Organisation name is required.';
+            errorEl.classList.remove('d-none');
+            return;
+        }
+        if (email && !displayName && !ssoOnly) {
+            // Display name required for new local users (will be checked by server too)
+        }
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        try {
+            const createResp = await apiFetch('/api/organisations/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+
+            if (!createResp.ok) {
+                const data = await createResp.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to create organisation.';
+                errorEl.classList.remove('d-none');
+                return;
+            }
+
+            const newOrg = await createResp.json();
+
+            // Optionally invite the first user
+            if (email) {
+                const inviteBody = { email, displayName: displayName || email, ssoOnly };
+                const inviteResp = await apiFetch(`/api/organisations/${newOrg.id}/members`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(inviteBody)
+                });
+                if (!inviteResp.ok) {
+                    const data = await inviteResp.json().catch(() => ({}));
+                    // Org was created; warn but don't block
+                    showToast(`Organisation created, but failed to add user: ${data.error || 'unknown error'}`, 'warning', 6000);
+                } else {
+                    showToast('Organisation created and user invited', 'success');
+                }
+            } else {
+                showToast('Organisation created', 'success');
+            }
+
+            createModal.hide();
+            await loadOrgs();
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Rename organisation ───────────────────────────────────────────────────
+
+    const renameModal = new bootstrap.Modal(document.getElementById('renameOrgModal'));
+
+    window.openRename = function (orgId, orgName) {
+        activeOrgId = orgId;
+        document.getElementById('rename-org-name').value = orgName;
+        document.getElementById('rename-org-error').classList.add('d-none');
+        renameModal.show();
+        setTimeout(() => document.getElementById('rename-org-name').select(), 300);
+    };
+
+    document.getElementById('rename-org-confirm-btn').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('rename-org-spinner');
+        const errorEl = document.getElementById('rename-org-error');
+        const name = document.getElementById('rename-org-name').value.trim();
+
+        if (!name) {
+            errorEl.textContent = 'Organisation name is required.';
+            errorEl.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        try {
+            const r = await apiFetch(`/api/admin/platform/organisations/${activeOrgId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+
+            if (r.ok) {
+                showToast('Organisation renamed', 'success');
+                renameModal.hide();
+                await loadOrgs();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to rename organisation.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Manage members ────────────────────────────────────────────────────────
+
+    const membersModal = new bootstrap.Modal(document.getElementById('membersModal'));
+
+    window.openMembers = async function (orgId, orgName) {
+        activeOrgId = orgId;
+        document.getElementById('members-modal-title').textContent = `Members — ${orgName}`;
+        document.getElementById('member-email').value = '';
+        document.getElementById('member-display-name').value = '';
+        document.getElementById('members-error').classList.add('d-none');
+        membersModal.show();
+        await refreshMembersList();
+    };
+
+    async function refreshMembersList() {
+        const tbody = document.getElementById('members-list-tbody');
+        tbody.innerHTML = '<tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>';
+
+        try {
+            const org = await apiGet(`/api/organisations/${activeOrgId}`);
+            const members = org.members || [];
+
+            if (members.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="text-muted text-center py-2">No members.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = members.map(m => `
+                <tr>
+                    <td>
+                        <div class="fw-medium">${escapeHtml(m.displayName)}</div>
+                        <div class="text-muted" style="font-size:0.8125rem;">${escapeHtml(m.email)}</div>
+                    </td>
+                    <td>
+                        <span class="badge ${m.isOwner ? 'bg-primary' : 'bg-secondary'}">${m.isOwner ? 'Owner' : 'Member'}</span>
+                    </td>
+                    <td class="text-nowrap" style="font-size:0.8125rem;">${formatDate(m.joinedAt)}</td>
+                    <td class="text-nowrap" style="font-size:0.8125rem;">${m.lastSeenAt ? formatDate(m.lastSeenAt) : '<span class="text-muted">Never</span>'}</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-secondary me-1"
+                                onclick="toggleOwner('${m.userId}', ${m.isOwner})"
+                                title="${m.isOwner ? 'Remove owner role' : 'Make owner'}">
+                            <i class="bi bi-${m.isOwner ? 'shield-minus' : 'shield-plus'}"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger"
+                                onclick="removeMember('${m.userId}', '${escapeHtml(m.displayName)}')"
+                                title="Remove from organisation">
+                            <i class="bi bi-person-dash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            // Update the count in the main table
+            const countEl = document.getElementById(`member-count-${activeOrgId}`);
+            if (countEl) countEl.textContent = members.length;
+        } catch {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-danger text-center py-2">Failed to load members.</td></tr>';
+        }
+    }
+
+    document.getElementById('add-member-btn').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('add-member-spinner');
+        const errorEl = document.getElementById('members-error');
+        const email = document.getElementById('member-email').value.trim();
+        const displayName = document.getElementById('member-display-name').value.trim();
+
+        if (!email) {
+            errorEl.textContent = 'Email address is required.';
+            errorEl.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        try {
+            const r = await apiFetch(`/api/organisations/${activeOrgId}/members`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, displayName: displayName || email, ssoOnly: false })
+            });
+
+            if (r.ok || r.status === 201) {
+                document.getElementById('member-email').value = '';
+                document.getElementById('member-display-name').value = '';
+                await refreshMembersList();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to add member.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    window.toggleOwner = async function (userId, currentlyOwner) {
+        const errorEl = document.getElementById('members-error');
+        errorEl.classList.add('d-none');
+        try {
+            const r = await apiFetch(`/api/organisations/${activeOrgId}/members/${userId}/role`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ isOwner: !currentlyOwner })
+            });
+            if (r.ok || r.status === 204) {
+                await refreshMembersList();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to update role.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        }
+    };
+
+    window.removeMember = async function (userId, displayName) {
+        if (!confirm(`Remove ${displayName} from this organisation?`)) return;
+        const errorEl = document.getElementById('members-error');
+        errorEl.classList.add('d-none');
+        try {
+            const r = await apiFetch(`/api/organisations/${activeOrgId}/members/${userId}`, { method: 'DELETE' });
+            if (r.ok || r.status === 204) {
+                await refreshMembersList();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to remove member.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        }
+    };
+
+    // ── Delete organisation ───────────────────────────────────────────────────
+
+    const deleteModal = new bootstrap.Modal(document.getElementById('deleteOrgModal'));
+
+    window.openDelete = function (orgId, orgName) {
+        activeOrgId = orgId;
+        document.getElementById('delete-org-name').textContent = orgName;
+        document.getElementById('delete-org-error').classList.add('d-none');
+        deleteModal.show();
+    };
+
+    document.getElementById('delete-org-confirm-btn').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('delete-org-spinner');
+        const errorEl = document.getElementById('delete-org-error');
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        try {
+            const r = await apiFetch(`/api/admin/platform/organisations/${activeOrgId}`, { method: 'DELETE' });
+            if (r.ok || r.status === 204) {
+                showToast('Organisation deleted', 'success');
+                deleteModal.hide();
+                await loadOrgs();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to delete organisation.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Licence settings ──────────────────────────────────────────────────────
+
+    const licenceModal = new bootstrap.Modal(document.getElementById('licenceModal'));
+
+    const licenceLevelValues = { None: 0, Trial: 1, Core: 2, Control: 3, Enterprise: 4 };
+
+    window.openLicence = function (orgId) {
+        activeOrgId = orgId;
+        const org = orgs.find(o => o.id === orgId);
+        document.getElementById('licence-modal-title').textContent = `Licence settings — ${org?.name ?? ''}`;
+        document.getElementById('licence-level').value = licenceLevelValues[org?.licenceLevel] ?? 0;
+        document.getElementById('licence-max-resources').value = org?.saasMaxResources ?? '';
+        document.getElementById('licence-max-tenancies').value = org?.saasMaxTenancies ?? '';
+        document.getElementById('licence-expires-at').value = org?.saasLicenceExpiresAt
+            ? org.saasLicenceExpiresAt.split('T')[0]
+            : '';
+        document.getElementById('licence-error').classList.add('d-none');
+        licenceModal.show();
+    };
+
+    document.getElementById('licence-save-btn').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('licence-spinner');
+        const errorEl = document.getElementById('licence-error');
+
+        const licenceLevel    = parseInt(document.getElementById('licence-level').value, 10);
+        const maxResourcesRaw = document.getElementById('licence-max-resources').value.trim();
+        const maxTenanciesRaw = document.getElementById('licence-max-tenancies').value.trim();
+        const expiresAtRaw    = document.getElementById('licence-expires-at').value;
+
+        const maxResources     = maxResourcesRaw !== '' ? parseInt(maxResourcesRaw, 10) : null;
+        const maxTenancies     = maxTenanciesRaw !== '' ? parseInt(maxTenanciesRaw, 10) : null;
+        const licenceExpiresAt = expiresAtRaw ? new Date(expiresAtRaw).toISOString() : null;
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        try {
+            const r = await apiFetch(`/api/admin/platform/organisations/${activeOrgId}/licence`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ licenceLevel, maxResources, maxTenancies, licenceExpiresAt })
+            });
+
+            if (r.ok) {
+                const updated = await r.json();
+                // Patch the local orgs array so re-opening the modal shows current values
+                const idx = orgs.findIndex(o => o.id === activeOrgId);
+                if (idx !== -1) {
+                    orgs[idx] = { ...orgs[idx], ...updated };
+                }
+                showToast('Licence settings saved', 'success');
+                licenceModal.hide();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to save licence settings.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Send to Beacon ────────────────────────────────────────────────────────
+
+    window.sendToBeacon = async function (orgId, orgName) {
+        try {
+            const r = await apiFetch(`/api/admin/platform/organisations/${orgId}/beacon-import`, { method: 'POST' });
+            if (r.ok) {
+                showToast(`${orgName} sent to Beacon`, 'success');
+            } else {
+                const data = await r.json().catch(() => ({}));
+                showToast(data.detail || data.error || 'Failed to send to Beacon', 'danger');
+            }
+        } catch {
+            showToast('Could not connect to the server', 'danger');
+        }
+    };
+
+    // ── Seed demo data ────────────────────────────────────────────────────────
+
+    const seedDemoModal = new bootstrap.Modal(document.getElementById('seedDemoModal'));
+
+    window.openSeedDemo = function (orgId, orgName) {
+        activeOrgId = orgId;
+        document.getElementById('seed-demo-org-name').textContent = orgName;
+        document.getElementById('seed-demo-error').classList.add('d-none');
+        seedDemoModal.show();
+    };
+
+    document.getElementById('seed-demo-confirm-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('seed-demo-spinner');
+        const errorEl = document.getElementById('seed-demo-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        try {
+            const r = await apiFetch(`/api/admin/platform/organisations/${activeOrgId}/demo/seed`, { method: 'POST' });
+            if (r.ok) {
+                showToast('Demo data seeded successfully', 'success');
+                seedDemoModal.hide();
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || data.detail || 'Failed to seed demo data.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+
+    await loadOrgs();
+});
+</script>
+}

@@ -1,0 +1,197 @@
+@page "/settings/account/appearance"
+@{
+    ViewData["Title"] = "Appearance";
+}
+
+<div class="d-flex gap-4">
+    <partial name="_AccountNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Appearance</h1>
+            <div class="text-muted">Customise how Cirrova looks and displays information</div>
+        </div>
+
+        <div style="max-width:640px;">
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Appearance</div>
+                <div class="card-body">
+                    <div class="mb-4">
+                        <label class="form-label">Theme</label>
+                        <div class="d-flex gap-4">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="theme-pref" id="theme-light" value="light" />
+                                <label class="form-check-label" for="theme-light">
+                                    <i class="bi bi-sun me-1"></i>Light
+                                </label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="theme-pref" id="theme-dark" value="dark" />
+                                <label class="form-check-label" for="theme-dark">
+                                    <i class="bi bi-moon me-1"></i>Dark
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label">Cost graphs</label>
+                        <div class="d-flex gap-4 mb-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="cost-graph-mode" id="cost-graph-cumulative" value="cumulative" />
+                                <label class="form-check-label" for="cost-graph-cumulative">Cumulative (month-to-date)</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="cost-graph-mode" id="cost-graph-daily" value="daily" />
+                                <label class="form-check-label" for="cost-graph-daily">Daily spend</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label">Date &amp; time display</label>
+                        <div class="d-flex gap-4 mb-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="date-mode" id="date-local" value="local" />
+                                <label class="form-check-label" for="date-local">Local time</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="date-mode" id="date-utc" value="utc" />
+                                <label class="form-check-label" for="date-utc">UTC</label>
+                            </div>
+                        </div>
+                        <div class="form-text" id="date-preview"></div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="timezone-select">Home time zone</label>
+                        <select class="form-select" id="timezone-select" disabled>
+                            <option value="UTC">UTC</option>
+                        </select>
+                        <div class="form-text" id="timezone-help">
+                            Unlike the settings above, this one is stored on your account rather than in this browser.
+                            It decides when scheduled emails reach you &mdash; your
+                            <a href="/settings/account/communications">weekly update</a> arrives at 00:00 on Monday here.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    if (!requireAuth()) return;
+
+    const savedTheme = localStorage.getItem('theme') || 'light';
+    document.getElementById(savedTheme === 'dark' ? 'theme-dark' : 'theme-light').checked = true;
+
+    document.querySelectorAll('input[name="theme-pref"]').forEach(radio => {
+        radio.addEventListener('change', function () {
+            const val = this.value;
+            document.documentElement.setAttribute('data-bs-theme', val);
+            localStorage.setItem('theme', val);
+            const icon = document.getElementById('theme-icon');
+            if (icon) icon.className = val === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-fill';
+        });
+    });
+
+    const savedCostGraphMode = getCostGraphMode();
+    document.getElementById(savedCostGraphMode === 'daily' ? 'cost-graph-daily' : 'cost-graph-cumulative').checked = true;
+
+    document.querySelectorAll('input[name="cost-graph-mode"]').forEach(radio => {
+        radio.addEventListener('change', function () {
+            localStorage.setItem('cirrova_cost_graph_mode', this.value);
+        });
+    });
+
+    const savedDateMode = getDateMode();
+    document.getElementById(savedDateMode === 'utc' ? 'date-utc' : 'date-local').checked = true;
+    updateDatePreview();
+
+    document.querySelectorAll('input[name="date-mode"]').forEach(radio => {
+        radio.addEventListener('change', function () {
+            localStorage.setItem('cirrova_date_mode', this.value);
+            updateDatePreview();
+        });
+    });
+
+    function updateDatePreview() {
+        const sample = new Date().toISOString();
+        document.getElementById('date-preview').textContent = 'Preview: ' + formatDate(sample);
+    }
+
+    setUpTimeZone();
+
+    async function setUpTimeZone() {
+        const select = document.getElementById('timezone-select');
+        const help = document.getElementById('timezone-help');
+        const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+        let zones = [];
+        try {
+            if (typeof Intl.supportedValuesOf === 'function') zones = Intl.supportedValuesOf('timeZone');
+        } catch { /* older browser — fall back to the detected zone alone */ }
+
+        if (!zones.length) zones = [detected];
+        if (!zones.includes('UTC')) zones.unshift('UTC');
+        if (!zones.includes(detected)) zones.unshift(detected);
+
+        let current = null;
+        try {
+            const me = await apiGet('/api/auth/me');
+            current = me.timeZoneId || null;
+        } catch {
+            help.innerHTML = '<span class="text-danger">Could not load your time zone.</span>';
+            return;
+        }
+
+        // An unrecognised stored value (a zone this browser does not know) must still be
+        // selectable, otherwise saving anything else would silently discard it.
+        if (current && !zones.includes(current)) zones.unshift(current);
+
+        select.innerHTML = zones.map(z =>
+            `<option value="${z}">${z.replace(/_/g, ' ')}</option>`).join('');
+        select.value = current || detected;
+        select.disabled = false;
+
+        // First visit with nothing stored: adopt the browser's zone so scheduled email
+        // lands in the right morning without the user having to think about it.
+        if (!current) {
+            const saved = await saveTimeZone(detected);
+            if (saved) showToast('Time zone set to ' + detected, 'success');
+        }
+
+        select.addEventListener('change', async function () {
+            const previous = current;
+            select.disabled = true;
+            const saved = await saveTimeZone(this.value);
+            if (saved) {
+                current = this.value;
+                showToast('Time zone saved', 'success');
+            } else {
+                this.value = previous || detected;
+            }
+            select.disabled = false;
+        });
+
+        async function saveTimeZone(value) {
+            try {
+                const r = await apiPatch('/api/auth/me/preferences', { timeZoneId: value });
+                if (r.ok) {
+                    current = value;
+                    return true;
+                }
+                const data = await r.json().catch(() => ({}));
+                showToast(data.error || 'Could not save your time zone.', 'error');
+                return false;
+            } catch {
+                showToast('Could not connect to the server.', 'error');
+                return false;
+            }
+        }
+    }
+});
+</script>
+}

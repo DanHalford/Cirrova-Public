@@ -1,0 +1,400 @@
+@page "/platform/snapshots"
+@{
+    ViewData["Title"] = "Platform — Snapshots";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="platform-layout" class="d-flex gap-4 d-none">
+    <partial name="_PlatformNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Snapshots</h1>
+            <div class="text-muted">Collection history across all organisations</div>
+        </div>
+
+        <div class="data-table-wrapper">
+            <div class="mb-3 d-flex gap-2 align-items-center">
+                <div class="flex-grow-1 position-relative">
+                    <i class="bi bi-search position-absolute text-muted" style="top:50%;left:0.65rem;transform:translateY(-50%);pointer-events:none;"></i>
+                    <input type="search" id="snapshots-search" class="form-control form-control-sm ps-4"
+                           placeholder="Filter by organisation, tenancy, status, type, trigger…" autocomplete="off" />
+                </div>
+                <div id="snapshots-count" class="text-muted flex-shrink-0" style="font-size:0.875rem;white-space:nowrap;"></div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table" id="snapshots-table">
+                    <thead>
+                        <tr>
+                            <th class="sortable" data-col="status">Status <i class="bi bi-chevron-expand sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th class="sortable" data-col="startedAt">Started <i class="bi bi-chevron-down sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th class="sortable" data-col="duration">Duration <i class="bi bi-chevron-expand sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th class="sortable" data-col="organisationName">Organisation <i class="bi bi-chevron-expand sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th class="sortable" data-col="tenancyName">Tenant <i class="bi bi-chevron-expand sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th class="sortable" data-col="runType">Type <i class="bi bi-chevron-expand sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th class="sortable" data-col="triggerSource">Trigger <i class="bi bi-chevron-expand sort-icon text-muted" style="font-size:0.75rem;"></i></th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="snapshots-tbody">
+                        <tr><td colspan="8" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div id="snapshots-pager" class="d-flex align-items-center justify-content-between mt-2 d-none">
+                <div id="pager-info" class="text-muted" style="font-size:0.875rem;"></div>
+                <div class="d-flex gap-1">
+                    <button id="pager-prev" class="btn btn-sm btn-outline-secondary" disabled>
+                        <i class="bi bi-chevron-left"></i>
+                    </button>
+                    <button id="pager-next" class="btn btn-sm btn-outline-secondary" disabled>
+                        <i class="bi bi-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Detail modal -->
+<div class="modal fade" id="snapshotDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Snapshot detail</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="snapshot-detail-body">
+                <div class="text-center text-muted py-3"><div class="spinner-border spinner-border-sm"></div></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const user = getCurrentUser();
+    if (!user?.isPlatformAdmin) {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    document.getElementById('platform-layout').classList.remove('d-none');
+
+    const PAGE_SIZE = 50;
+
+    let currentPage  = 0;   // zero-based
+    let totalItems   = 0;
+    let sortCol      = 'startedAt';
+    let sortAsc      = false;
+    let searchValue  = '';
+    let searchTimer  = null;
+    let currentItems = [];
+
+    const detailModal = new bootstrap.Modal(document.getElementById('snapshotDetailModal'));
+
+    await loadPage();
+
+    // ── Search with debounce ──────────────────────────────────────────────────
+
+    document.getElementById('snapshots-search').addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => {
+            searchValue = this.value.trim();
+            currentPage = 0;
+            loadPage();
+        }, 350);
+    });
+
+    // ── Column sort ───────────────────────────────────────────────────────────
+
+    document.querySelectorAll('#snapshots-table th.sortable').forEach(th => {
+        th.style.cursor = 'pointer';
+        th.addEventListener('click', function () {
+            const col = this.dataset.col;
+            if (sortCol === col) {
+                sortAsc = !sortAsc;
+            } else {
+                sortCol = col;
+                sortAsc = col !== 'startedAt'; // default asc for most, desc for dates
+            }
+            currentPage = 0;
+            updateSortIcons();
+            loadPage();
+        });
+    });
+
+    // ── Pagination ────────────────────────────────────────────────────────────
+
+    document.getElementById('pager-prev').addEventListener('click', () => {
+        if (currentPage > 0) { currentPage--; loadPage(); }
+    });
+    document.getElementById('pager-next').addEventListener('click', () => {
+        if ((currentPage + 1) * PAGE_SIZE < totalItems) { currentPage++; loadPage(); }
+    });
+
+    // ── Core load function ────────────────────────────────────────────────────
+
+    async function loadPage() {
+        const tbody = document.getElementById('snapshots-tbody');
+        tbody.innerHTML = '<tr><td colspan="8" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>';
+
+        const skip = currentPage * PAGE_SIZE;
+        const params = new URLSearchParams({
+            skip:  skip,
+            take:  PAGE_SIZE,
+            sort:  sortCol,
+            asc:   sortAsc,
+        });
+        if (searchValue) params.set('search', searchValue);
+
+        try {
+            const data = await apiGet(`/api/admin/platform/runs?${params}`);
+            totalItems   = data.total;
+            currentItems = data.items;
+            renderTable(data.items);
+            updatePager(skip, data.items.length, data.total);
+        } catch {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-danger text-center p-3">Failed to load snapshots.</td></tr>';
+            document.getElementById('snapshots-pager').classList.add('d-none');
+            document.getElementById('snapshots-count').textContent = '';
+        }
+    }
+
+    // ── Render ────────────────────────────────────────────────────────────────
+
+    function renderTable(items) {
+        const tbody = document.getElementById('snapshots-tbody');
+
+        if (items.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><i class="bi bi-arrow-repeat"></i><p>No snapshots found.</p></div></td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = items.map((r, idx) => renderRow(r, idx)).join('');
+
+        tbody.querySelectorAll('[data-detail-idx]').forEach(btn => {
+            btn.addEventListener('click', function () {
+                showDetail(currentItems[parseInt(this.dataset.detailIdx)]);
+            });
+        });
+    }
+
+    function renderRow(r, idx) {
+        const isDeepHistory = r.runType === 'DeepHistory';
+        const runTypeBadge = isDeepHistory
+            ? `<span class="badge bg-opacity-10" style="font-size:0.75rem;font-weight:500;background-color:rgba(99,102,241,0.1)!important;color:#6366f1!important;" title="30-day metrics window">deep history</span>`
+            : `<span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;font-weight:500;">standard</span>`;
+
+        const orgDisplay     = escapeHtml(r.organisationName || '—');
+        const tenancyDisplay = r.tenancyName
+            ? escapeHtml(r.tenancyName)
+            : '<span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;font-weight:500;">all</span>';
+
+        return `<tr>
+            <td>${runStatusBadge(r.status)}</td>
+            <td style="white-space:nowrap;">${formatDate(r.startedAt)}</td>
+            <td style="white-space:nowrap;">${formatDuration(r.startedAt, r.completedAt)}</td>
+            <td class="fw-medium">${orgDisplay}</td>
+            <td>${tenancyDisplay}</td>
+            <td>${runTypeBadge}</td>
+            <td><span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;font-weight:500;">${escapeHtml((r.triggerSource || '').toLowerCase())}</span></td>
+            <td class="text-end">
+                <button class="btn btn-sm btn-outline-secondary btn-sm-icon" title="View detail" data-detail-idx="${idx}">
+                    <i class="bi bi-three-dots-vertical"></i>
+                </button>
+            </td>
+        </tr>`;
+    }
+
+    function updatePager(skip, count, total) {
+        const pager    = document.getElementById('snapshots-pager');
+        const info     = document.getElementById('pager-info');
+        const countEl  = document.getElementById('snapshots-count');
+        const prevBtn  = document.getElementById('pager-prev');
+        const nextBtn  = document.getElementById('pager-next');
+
+        const from = total === 0 ? 0 : skip + 1;
+        const to   = skip + count;
+
+        const countText = total === 0 ? 'No results' : `${from}–${to} of ${total.toLocaleString()}`;
+        info.textContent    = countText;
+        countEl.textContent = countText;
+
+        prevBtn.disabled = skip === 0;
+        nextBtn.disabled = to >= total;
+
+        pager.classList.toggle('d-none', total === 0);
+    }
+
+    // ── Detail modal ──────────────────────────────────────────────────────────
+
+    function showDetail(r) {
+        const body = document.getElementById('snapshot-detail-body');
+        body.innerHTML = buildDetailHtml(r);
+        detailModal.show();
+    }
+
+    function buildDetailHtml(r) {
+        const durationStr = formatDuration(r.startedAt, r.completedAt);
+        const isDeepHistory = r.runType === 'DeepHistory';
+        const runTypeBadge = isDeepHistory
+            ? `<span class="badge" style="background-color:rgba(99,102,241,0.1);color:#6366f1;">deep history</span>`
+            : `<span class="badge bg-secondary bg-opacity-10 text-secondary">standard</span>`;
+
+        let errorHtml = '';
+        if (r.errorMessage) {
+            errorHtml = `
+                <div class="alert alert-danger py-2 px-3 mt-3" style="font-size:0.875rem;">
+                    <strong>Error</strong><br>${escapeHtml(r.errorMessage)}
+                </div>`;
+        }
+
+        let subsHtml = '';
+        if (r.subscriptions && r.subscriptions.length > 0) {
+            const rows = r.subscriptions.map(s => {
+                const subError = s.errorMessage
+                    ? `<div class="text-danger" style="font-size:0.8rem;">${escapeHtml(s.errorMessage)}</div>`
+                    : '';
+                return `<tr>
+                    <td>
+                        <div class="fw-medium" style="font-size:0.875rem;">${escapeHtml(s.subscriptionName || s.subscriptionId)}</div>
+                        <div class="text-muted font-monospace" style="font-size:0.775rem;">${escapeHtml(s.subscriptionId)}</div>
+                        ${subError}
+                    </td>
+                    <td class="text-end">${(s.resourcesCollected || 0).toLocaleString()}</td>
+                    <td class="text-end">${(s.costRowsCollected || 0).toLocaleString()}</td>
+                    <td class="text-end">${(s.utilisationRowsCollected || 0).toLocaleString()}</td>
+                    <td style="white-space:nowrap;font-size:0.8rem;">${s.completedAt ? formatDate(s.completedAt) : '<span class="text-muted">—</span>'}</td>
+                </tr>`;
+            }).join('');
+
+            subsHtml = `
+                <h6 class="mt-4 mb-2">Per-subscription breakdown</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>Subscription</th>
+                                <th class="text-end">Resources</th>
+                                <th class="text-end">Cost rows</th>
+                                <th class="text-end">Utilisation rows</th>
+                                <th>Completed</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                </div>`;
+        }
+
+        return `
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Status</div>
+                <div class="col-8">${runStatusBadge(r.status)}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Organisation</div>
+                <div class="col-8 fw-medium" style="font-size:0.875rem;">${escapeHtml(r.organisationName || '—')}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Tenant</div>
+                <div class="col-8" style="font-size:0.875rem;">${r.tenancyName ? escapeHtml(r.tenancyName) : '<span class="text-muted">All tenants</span>'}</div>
+            </div>
+
+            <hr class="my-3">
+
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Started</div>
+                <div class="col-8" style="font-size:0.875rem;">${formatDate(r.startedAt)}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Completed</div>
+                <div class="col-8" style="font-size:0.875rem;">${r.completedAt ? formatDate(r.completedAt) : '<span class="text-muted">—</span>'}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Duration</div>
+                <div class="col-8" style="font-size:0.875rem;">${durationStr}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Type</div>
+                <div class="col-8">${runTypeBadge}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Trigger</div>
+                <div class="col-8" style="font-size:0.875rem;">${escapeHtml((r.triggerSource || '').toLowerCase())}</div>
+            </div>
+            <div class="row g-0 mb-1">
+                <div class="col-4 text-muted" style="font-size:0.875rem;">Run ID</div>
+                <div class="col-8 font-monospace text-muted" style="font-size:0.775rem;">${escapeHtml(r.id)}</div>
+            </div>
+
+            <hr class="my-3">
+
+            <h6 class="mb-2">Collection totals</h6>
+            <div class="row g-2">
+                <div class="col-4">
+                    <div class="card border-0 bg-light rounded-2 p-2 text-center">
+                        <div class="fs-5 fw-semibold">${(r.resourcesCollected || 0).toLocaleString()}</div>
+                        <div class="text-muted" style="font-size:0.8rem;">Resources</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="card border-0 bg-light rounded-2 p-2 text-center">
+                        <div class="fs-5 fw-semibold">${(r.costRowsCollected || 0).toLocaleString()}</div>
+                        <div class="text-muted" style="font-size:0.8rem;">Cost rows</div>
+                    </div>
+                </div>
+                <div class="col-4">
+                    <div class="card border-0 bg-light rounded-2 p-2 text-center">
+                        <div class="fs-5 fw-semibold">${(r.utilisationRowsCollected || 0).toLocaleString()}</div>
+                        <div class="text-muted" style="font-size:0.8rem;">Utilisation rows</div>
+                    </div>
+                </div>
+            </div>
+
+            ${errorHtml}
+            ${subsHtml}`;
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    function updateSortIcons() {
+        document.querySelectorAll('#snapshots-table th.sortable').forEach(th => {
+            const icon = th.querySelector('.sort-icon');
+            if (!icon) return;
+            if (th.dataset.col === sortCol) {
+                icon.className = (sortAsc ? 'bi bi-chevron-up' : 'bi bi-chevron-down') + ' sort-icon text-muted';
+            } else {
+                icon.className = 'bi bi-chevron-expand sort-icon text-muted';
+            }
+            icon.style.fontSize = '0.75rem';
+        });
+    }
+
+    function escapeHtml(str) {
+        const d = document.createElement('div');
+        d.textContent = str;
+        return d.innerHTML;
+    }
+
+    // Initialise sort icons to reflect defaults
+    updateSortIcons();
+});
+</script>
+}

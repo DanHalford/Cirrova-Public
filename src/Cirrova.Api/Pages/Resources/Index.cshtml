@@ -1,0 +1,571 @@
+@page "/resources"
+@{
+    ViewData["Title"] = "Resources";
+}
+
+<div class="page-header">
+    <h1>Resources</h1>
+    <div class="text-muted" id="resource-count-label">Loading…</div>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Search</label>
+            <input type="search" class="form-control form-control-sm" id="filter-search" placeholder="Name, ARM ID…" />
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Tenant</label>
+            <select class="form-select form-select-sm" id="filter-tenancy">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Subscription</label>
+            <select class="form-select form-select-sm" id="filter-subscription">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Resource group</label>
+            <select class="form-select form-select-sm" id="filter-rg">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Type</label>
+            <select class="form-select form-select-sm" id="filter-type">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Tag key</label>
+            <select class="form-select form-select-sm" id="filter-tag-key">
+                <option value="">Any</option>
+                <option value="__untagged__">Untagged</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Tag value</label>
+            <select class="form-select form-select-sm" id="filter-tag-value" disabled>
+                <option value="">Any</option>
+            </select>
+        </div>
+        <div class="col-auto d-flex align-items-end">
+            <div class="form-check form-switch mb-1">
+                <input class="form-check-input" type="checkbox" id="filter-new-only" role="switch">
+                <label class="form-check-label" for="filter-new-only" style="font-size:0.8125rem;font-weight:500;">New only</label>
+            </div>
+        </div>
+        <div class="col-6 col-md-2 d-none" id="expiry-filter-col">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Expiry</label>
+            <select class="form-select form-select-sm" id="filter-expiry">
+                <option value="">All</option>
+                <option value="expired">Expired</option>
+                <option value="expiring">Expiring soon</option>
+                <option value="before">Expires before…</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2 d-none" id="expiry-days-col">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Within days</label>
+            <input type="number" class="form-control form-control-sm" id="filter-expiry-days" min="1" max="365" value="30" />
+        </div>
+        <div class="col-6 col-md-2 d-none" id="expiry-before-col">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Before date</label>
+            <input type="date" class="form-control form-control-sm" id="filter-expiry-before" />
+        </div>
+    </div>
+</div>
+
+<!-- Table -->
+<div class="data-table-wrapper">
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th class="sortable-header" data-sort="name">Name <i class="bi bi-chevron-expand sort-icon"></i></th>
+                    <th class="sortable-header sort-asc" data-sort="resourcetype">Type <i class="bi bi-chevron-up sort-icon"></i></th>
+                    <th class="sortable-header" data-sort="resourcegroup">Resource group <i class="bi bi-chevron-expand sort-icon"></i></th>
+                    <th>Subscription</th>
+                    <th class="sortable-header" id="col5-header" data-sort="location">Location <i class="bi bi-chevron-expand sort-icon"></i></th>
+                    <th class="text-end sortable-header" data-sort="estimatedmonthlycost">Last 30 days <i class="bi bi-chevron-expand sort-icon"></i></th>
+                </tr>
+            </thead>
+            <tbody id="resources-tbody">
+                <tr><td colspan="6" class="loading-state" id="initial-loading-row"><div class="spinner-border spinner-border-sm"></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <div class="pagination-bar" id="pagination-bar">
+        <div id="pagination-info"></div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary btn-sm" id="page-prev" disabled>
+                <i class="bi bi-chevron-left"></i> Prev
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" id="page-next" disabled>
+                Next <i class="bi bi-chevron-right"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<style>
+    .sortable-header { cursor: pointer; user-select: none; white-space: nowrap; }
+    .sortable-header:hover { background: #f9fafb; }
+    .sort-icon { font-size: 0.7rem; opacity: 0.4; margin-left: 2px; }
+    .sortable-header.sort-asc .sort-icon,
+    .sortable-header.sort-desc .sort-icon { opacity: 1; color: #3b82f6; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const PAGE_SIZE = 50;
+    const STORAGE_KEY = 'cirrova_resources_state';
+    let currentPage = 0;
+    let totalItems = 0;
+    let searchTimer = null;
+    let currentSortBy = 'resourcetype';
+    let currentSortDir = 'asc';
+    let selectedTenancyId = null;
+    let allSubscriptions = [];
+    let allTags = {};
+    let allTenancies = [];
+    let tenancyExpiryTagName = null;
+
+    // Read URL params before loading filters so tenancy is applied correctly
+    const urlParams = new URLSearchParams(window.location.search);
+    const preType      = urlParams.get('resourceType');
+    const preRg        = urlParams.get('resourceGroup');
+    const preTenancy   = urlParams.get('tenancyId');
+    const preUntagged  = urlParams.get('untaggedOnly') === 'true';
+    const preNewOnly   = urlParams.get('newOnly') === 'true';
+    const preTagKey    = urlParams.get('tagKey');
+    const preTagValue  = urlParams.get('tagValue');
+    const hasUrlParams = preType || preRg || preTenancy || preUntagged || preNewOnly || preTagKey;
+    if (preTenancy) selectedTenancyId = preTenancy;
+    let expiryDaysTimer = null;
+    const NEW_THRESHOLD_DAYS = 7;
+
+    // Load filter options
+    await Promise.all([loadTenancies(), loadSubscriptions(), loadResourceGroups(), loadResourceTypes(), loadTags()]);
+
+    if (hasUrlParams) {
+        // Apply URL-driven filter values (takes priority over saved state)
+        if (preTenancy) {
+            document.getElementById('filter-tenancy').value = preTenancy;
+            updateSubscriptionOptions();
+        }
+        if (preType) document.getElementById('filter-type').value = preType;
+        if (preRg) document.getElementById('filter-rg').value = preRg;
+        if (preUntagged) document.getElementById('filter-tag-key').value = '__untagged__';
+        if (preTagKey) {
+            document.getElementById('filter-tag-key').value = preTagKey;
+            updateTagValueOptions(preTagKey);
+            if (preTagValue) document.getElementById('filter-tag-value').value = preTagValue;
+        }
+        if (preNewOnly) document.getElementById('filter-new-only').checked = true;
+    } else {
+        // Restore saved filter/sort state from localStorage
+        const saved = restoreFilterState();
+        if (saved) {
+            if (saved.tenancyId && allTenancies.length !== 1) {
+                document.getElementById('filter-tenancy').value = saved.tenancyId;
+                selectedTenancyId = saved.tenancyId;
+                updateSubscriptionOptions();
+                updateExpiryFilterVisibility();
+            }
+            if (saved.subscriptionId) document.getElementById('filter-subscription').value = saved.subscriptionId;
+            if (saved.resourceGroup) document.getElementById('filter-rg').value = saved.resourceGroup;
+            if (saved.resourceType) document.getElementById('filter-type').value = saved.resourceType;
+            if (saved.tagKey) {
+                document.getElementById('filter-tag-key').value = saved.tagKey;
+                if (saved.tagKey !== '__untagged__') {
+                    updateTagValueOptions(saved.tagKey);
+                    if (saved.tagValue) document.getElementById('filter-tag-value').value = saved.tagValue;
+                }
+            }
+            if (saved.search) document.getElementById('filter-search').value = saved.search;
+            if (saved.newOnly) document.getElementById('filter-new-only').checked = true;
+            if (saved.expiry) {
+                document.getElementById('filter-expiry').value = saved.expiry;
+                if (saved.expiry === 'expiring') {
+                    document.getElementById('expiry-days-col').classList.remove('d-none');
+                    if (saved.expiryDays) document.getElementById('filter-expiry-days').value = saved.expiryDays;
+                } else if (saved.expiry === 'before') {
+                    document.getElementById('expiry-before-col').classList.remove('d-none');
+                    if (saved.expiryBefore) document.getElementById('filter-expiry-before').value = saved.expiryBefore;
+                }
+            }
+            if (saved.sortBy) {
+                currentSortBy = saved.sortBy;
+                currentSortDir = saved.sortDir || 'asc';
+                updateSortHeaders();
+            }
+        }
+    }
+
+    // Load first page
+    await loadResources();
+
+    // Bind filter events
+    ['filter-rg', 'filter-type'].forEach(id => {
+        document.getElementById(id).addEventListener('change', () => { currentPage = 0; loadResources(); });
+    });
+
+    document.getElementById('filter-tag-key').addEventListener('change', function () {
+        currentPage = 0;
+        updateTagValueOptions(this.value);
+        loadResources();
+    });
+
+    document.getElementById('filter-tag-value').addEventListener('change', () => { currentPage = 0; loadResources(); });
+
+    document.getElementById('filter-tenancy').addEventListener('change', function () {
+        selectedTenancyId = this.value || null;
+        currentPage = 0;
+        updateSubscriptionOptions();
+        updateExpiryFilterVisibility();
+        loadResourceGroups();
+        loadTags().then(() => {
+            const key = document.getElementById('filter-tag-key').value;
+            if (key !== '__untagged__') updateTagValueOptions(key);
+        });
+        loadResources();
+    });
+
+    document.getElementById('filter-subscription').addEventListener('change', function () {
+        currentPage = 0;
+        loadResourceGroups(this.value || null);
+        loadResources();
+    });
+
+    document.getElementById('filter-search').addEventListener('input', function () {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { currentPage = 0; loadResources(); }, 350);
+    });
+
+    document.getElementById('filter-new-only').addEventListener('change', () => { currentPage = 0; loadResources(); });
+
+    document.getElementById('filter-expiry').addEventListener('change', function () {
+        currentPage = 0;
+        document.getElementById('expiry-days-col').classList.toggle('d-none', this.value !== 'expiring');
+        document.getElementById('expiry-before-col').classList.toggle('d-none', this.value !== 'before');
+        loadResources();
+    });
+
+    document.getElementById('filter-expiry-days').addEventListener('input', function () {
+        clearTimeout(expiryDaysTimer);
+        expiryDaysTimer = setTimeout(() => { currentPage = 0; loadResources(); }, 400);
+    });
+
+    document.getElementById('filter-expiry-before').addEventListener('change', () => { currentPage = 0; loadResources(); });
+
+    document.getElementById('page-prev').addEventListener('click', () => { if (currentPage > 0) { currentPage--; loadResources(); } });
+    document.getElementById('page-next').addEventListener('click', () => { currentPage++; loadResources(); });
+
+    // Sortable column headers
+    document.querySelectorAll('.sortable-header').forEach(th => {
+        th.addEventListener('click', () => {
+            const field = th.dataset.sort;
+            if (currentSortBy === field) {
+                currentSortDir = currentSortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                currentSortBy = field;
+                currentSortDir = field === 'estimatedmonthlycost' ? 'desc' : 'asc';
+            }
+            currentPage = 0;
+            updateSortHeaders();
+            loadResources();
+        });
+    });
+
+    function updateSortHeaders() {
+        document.querySelectorAll('.sortable-header').forEach(th => {
+            const icon = th.querySelector('.sort-icon');
+            th.classList.remove('sort-asc', 'sort-desc');
+            if (th.dataset.sort === currentSortBy) {
+                th.classList.add(currentSortDir === 'asc' ? 'sort-asc' : 'sort-desc');
+                icon.className = `bi sort-icon bi-chevron-${currentSortDir === 'asc' ? 'up' : 'down'}`;
+            } else {
+                icon.className = 'bi sort-icon bi-chevron-expand';
+            }
+        });
+    }
+
+    function updateSubscriptionOptions() {
+        const sel = document.getElementById('filter-subscription');
+        const currentVal = sel.value;
+        sel.innerHTML = '<option value="">All</option>';
+        const filtered = selectedTenancyId
+            ? allSubscriptions.filter(s => s.tenancyId === selectedTenancyId)
+            : allSubscriptions;
+        filtered.forEach(s => {
+            const o = document.createElement('option');
+            o.value = s.subscriptionId;
+            o.textContent = s.name || s.subscriptionId;
+            sel.appendChild(o);
+        });
+        if (currentVal && filtered.some(s => s.subscriptionId === currentVal)) {
+            sel.value = currentVal;
+        }
+    }
+
+    async function loadResources() {
+        const tbody = document.getElementById('resources-tbody');
+        tbody.innerHTML = `<tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>`;
+
+        const expiryFilter = document.getElementById('filter-expiry').value;
+        const params = {
+            skip: currentPage * PAGE_SIZE,
+            take: PAGE_SIZE,
+            search: document.getElementById('filter-search').value.trim() || null,
+            tenancyId: selectedTenancyId || null,
+            subscriptionId: document.getElementById('filter-subscription').value || null,
+            resourceGroup: document.getElementById('filter-rg').value || null,
+            resourceType: document.getElementById('filter-type').value || null,
+            untaggedOnly: document.getElementById('filter-tag-key').value === '__untagged__' || null,
+            tagKey: (document.getElementById('filter-tag-key').value && document.getElementById('filter-tag-key').value !== '__untagged__') ? document.getElementById('filter-tag-key').value : null,
+            tagValue: document.getElementById('filter-tag-value').value || null,
+            newOnly: document.getElementById('filter-new-only').checked || null,
+            expired: expiryFilter === 'expired' || null,
+            expiringWithinDays: expiryFilter === 'expiring' ? (parseInt(document.getElementById('filter-expiry-days').value) || 30) : null,
+            expireBefore: expiryFilter === 'before' ? (document.getElementById('filter-expiry-before').value || null) : null,
+            sortBy: currentSortBy,
+            sortDir: currentSortDir
+        };
+
+        try {
+            const data = await apiGet('/api/resources' + buildQuery(params));
+            totalItems = data.total;
+            renderTable(data.items);
+            updatePagination();
+            document.getElementById('resource-count-label').textContent = `${totalItems.toLocaleString()} resource${totalItems !== 1 ? 's' : ''}`;
+            saveFilterState();
+        } catch (e) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center p-3">Failed to load resources.</td></tr>`;
+        }
+    }
+
+    function renderTable(items) {
+        const tbody = document.getElementById('resources-tbody');
+        if (items.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><i class="bi bi-server"></i><p>No resources match your filters.</p></div></td></tr>`;
+            return;
+        }
+        const newCutoff = new Date();
+        newCutoff.setDate(newCutoff.getDate() - NEW_THRESHOLD_DAYS);
+        const now = new Date();
+        const soonCutoff = new Date(now.getTime() + 30 * 86400000);
+        tbody.innerHTML = items.map(r => {
+            const cost = r.last30DayCost ?? r.estimatedMonthlyCost ?? 0;
+            const currency = r.currency || 'AUD';
+            const costHtml = cost > 0 ? `<span class="cost-value">${formatCost(cost, currency)}</span>` : `<span class="cost-na">—</span>`;
+            const isNew = r.firstSeenAt && new Date(r.firstSeenAt) >= newCutoff;
+            const newBadge = isNew ? ' <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size:0.65rem;vertical-align:middle;">New</span>' : '';
+
+            let col5Html;
+            let rowClass = '';
+            if (tenancyExpiryTagName) {
+                // Expiry column mode
+                if (r.expiryTagInvalid) {
+                    col5Html = `<span class="badge bg-warning-subtle text-warning border border-warning-subtle" title="Expiry tag present but value is not a valid date"><i class="bi bi-exclamation-triangle me-1"></i>Invalid tag</span>`;
+                    rowClass = 'table-warning';
+                } else if (r.expiresAt) {
+                    const exp = new Date(r.expiresAt);
+                    const isExpired = exp < now;
+                    const isExpiringSoon = !isExpired && exp <= soonCutoff;
+                    const daysOverdue = isExpired ? Math.floor((now - exp) / 86400000) : null;
+                    const daysLeft = !isExpired ? Math.ceil((exp - now) / 86400000) : null;
+                    const badgeClass = isExpired ? 'bg-danger-subtle text-danger border border-danger-subtle'
+                                     : isExpiringSoon ? 'bg-warning-subtle text-warning border border-warning-subtle'
+                                     : 'bg-secondary-subtle text-secondary border border-secondary-subtle';
+                    const label = isExpired ? `Expired ${daysOverdue}d ago` : `${daysLeft}d left`;
+                    col5Html = `<span class="badge ${badgeClass}" title="${exp.toLocaleDateString()}">${label}</span>`;
+                    rowClass = '';
+                } else {
+                    // No expiry tag — untagged resource
+                    col5Html = `<span class="text-muted fst-italic" style="font-size:0.8125rem;">Untagged</span>`;
+                }
+            } else {
+                col5Html = escHtml(r.location || '—');
+            }
+
+            return `<tr class="${rowClass}">
+                <td><a href="/resources/${encodeURIComponent(r.id)}" class="table-link">${escHtml(r.name)}</a>${newBadge}</td>
+                <td>${escHtml(r.resourceTypeFriendly || r.armResourceType?.split('/').pop() || '—')}</td>
+                <td>${escHtml(r.resourceGroup || '—')}</td>
+                <td>${escHtml(r.subscriptionName || '—')}</td>
+                <td>${col5Html}</td>
+                <td class="text-end">${costHtml}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    function updatePagination() {
+        const start = currentPage * PAGE_SIZE + 1;
+        const end = Math.min(start + PAGE_SIZE - 1, totalItems);
+        document.getElementById('pagination-info').textContent =
+            totalItems === 0 ? 'No results' : `${start}–${end} of ${totalItems.toLocaleString()}`;
+        document.getElementById('page-prev').disabled = currentPage === 0;
+        document.getElementById('page-next').disabled = end >= totalItems;
+    }
+
+    async function loadTenancies() {
+        try {
+            allTenancies = await apiGet('/api/tenancies');
+            const sel = document.getElementById('filter-tenancy');
+            allTenancies.forEach(t => {
+                const o = document.createElement('option');
+                o.value = t.id;
+                o.textContent = t.name;
+                sel.appendChild(o);
+            });
+            if (allTenancies.length === 1) {
+                selectedTenancyId = allTenancies[0].id;
+                sel.value = selectedTenancyId;
+                sel.disabled = true;
+            }
+            updateExpiryFilterVisibility();
+        } catch (e) { /* ignore */ }
+    }
+
+    function updateExpiryFilterVisibility() {
+        const t = selectedTenancyId ? allTenancies.find(t => t.id === selectedTenancyId) : null;
+        tenancyExpiryTagName = t?.expiryTagName ?? null;
+
+        const col5Th = document.getElementById('col5-header');
+        const expiryFilterCol = document.getElementById('expiry-filter-col');
+        const expiryFilter = document.getElementById('filter-expiry');
+
+        if (tenancyExpiryTagName) {
+            expiryFilterCol.classList.remove('d-none');
+            col5Th.dataset.sort = 'expiresat';
+            col5Th.innerHTML = `Expires <i class="bi bi-chevron-expand sort-icon"></i>`;
+        } else {
+            expiryFilterCol.classList.add('d-none');
+            document.getElementById('expiry-days-col').classList.add('d-none');
+            document.getElementById('expiry-before-col').classList.add('d-none');
+            col5Th.dataset.sort = 'location';
+            col5Th.innerHTML = `Location <i class="bi bi-chevron-expand sort-icon"></i>`;
+            // Reset expiry filter state when feature is not available
+            expiryFilter.value = '';
+        }
+        // Re-apply sort header highlight in case sort column changed
+        updateSortHeaders();
+    }
+
+    async function loadSubscriptions() {
+        try {
+            const subs = await apiGet('/api/subscriptions');
+            allSubscriptions = subs;
+            updateSubscriptionOptions();
+        } catch (e) { /* ignore */ }
+    }
+
+    async function loadResourceGroups(subscriptionId = null) {
+        try {
+            const currentVal = document.getElementById('filter-rg').value;
+            const rgs = await apiGet('/api/resource-groups' + buildQuery({
+                subscriptionId: subscriptionId || null,
+                tenancyId: selectedTenancyId || null
+            }));
+            const sel = document.getElementById('filter-rg');
+            sel.innerHTML = '<option value="">All</option>';
+            rgs.sort((a, b) => a.resourceGroup.localeCompare(b.resourceGroup)).forEach(g => {
+                const o = document.createElement('option');
+                o.value = g.resourceGroup;
+                o.textContent = g.resourceGroup;
+                sel.appendChild(o);
+            });
+            if (currentVal && rgs.some(g => g.resourceGroup === currentVal)) {
+                sel.value = currentVal;
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    async function loadResourceTypes() {
+        try {
+            const types = await apiGet('/api/resource-types');
+            const sel = document.getElementById('filter-type');
+            types.sort((a, b) => (a.resourceTypeFriendly || a.armResourceType).localeCompare(b.resourceTypeFriendly || b.armResourceType))
+                .forEach(t => {
+                    const o = document.createElement('option');
+                    o.value = t.armResourceType;
+                    o.textContent = t.resourceTypeFriendly || t.armResourceType.split('/').pop();
+                    sel.appendChild(o);
+                });
+        } catch (e) { /* ignore */ }
+    }
+
+    async function loadTags() {
+        try {
+            const currentKey = document.getElementById('filter-tag-key').value;
+            allTags = await apiGet('/api/resource-tags' + buildQuery({ tenancyId: selectedTenancyId || null }));
+            const sel = document.getElementById('filter-tag-key');
+            sel.innerHTML = '<option value="">Any</option><option value="__untagged__">Untagged</option>';
+            Object.keys(allTags).sort((a, b) => a.localeCompare(b)).forEach(key => {
+                const o = document.createElement('option');
+                o.value = key;
+                o.textContent = key;
+                sel.appendChild(o);
+            });
+            if (currentKey && (currentKey === '__untagged__' || allTags[currentKey])) {
+                sel.value = currentKey;
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    function saveFilterState() {
+        try {
+            const state = {
+                search: document.getElementById('filter-search').value,
+                tenancyId: document.getElementById('filter-tenancy').value,
+                subscriptionId: document.getElementById('filter-subscription').value,
+                resourceGroup: document.getElementById('filter-rg').value,
+                resourceType: document.getElementById('filter-type').value,
+                tagKey: document.getElementById('filter-tag-key').value,
+                tagValue: document.getElementById('filter-tag-value').value,
+                newOnly: document.getElementById('filter-new-only').checked,
+                expiry: document.getElementById('filter-expiry').value,
+                expiryDays: document.getElementById('filter-expiry-days').value,
+                expiryBefore: document.getElementById('filter-expiry-before').value,
+                sortBy: currentSortBy,
+                sortDir: currentSortDir
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) { /* ignore */ }
+    }
+
+    function restoreFilterState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+
+    function updateTagValueOptions(key) {
+        const sel = document.getElementById('filter-tag-value');
+        sel.innerHTML = '<option value="">Any</option>';
+        if (!key || key === '__untagged__' || !allTags[key] || allTags[key].length === 0) {
+            sel.disabled = true;
+            return;
+        }
+        allTags[key].forEach(v => {
+            const o = document.createElement('option');
+            o.value = v;
+            o.textContent = v;
+            sel.appendChild(o);
+        });
+        sel.disabled = false;
+    }
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

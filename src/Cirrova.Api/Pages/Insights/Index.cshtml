@@ -1,0 +1,499 @@
+﻿@page "/insights"
+@{
+    ViewData["Title"] = "Insights";
+}
+
+<div class="page-header d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h1 style="font-size:1.375rem;">Insights</h1>
+        <div class="text-muted" id="insights-subtitle" style="font-size:0.8125rem;">Loading recommendations…</div>
+    </div>
+</div>
+
+<!-- Summary cards -->
+<div id="summary-cards" class="row g-3 mb-4"></div>
+
+<!-- Filters -->
+<div class="filter-bar mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Tenant</label>
+            <select class="form-select form-select-sm" id="filter-tenancy">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Subscription</label>
+            <select class="form-select form-select-sm" id="filter-subscription">
+                <option value="">All</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Category</label>
+            <select class="form-select form-select-sm" id="filter-category">
+                <option value="">All</option>
+                <option value="OrphanedResource">Orphaned resource</option>
+                <option value="StoppedVm">Stopped VMs</option>
+                <option value="OverProvisioned">Over-provisioned</option>
+                <option value="ScheduleOpportunity">Schedule opportunity</option>
+                <option value="ReservedInstanceOpportunity">Reserved Instance</option>
+                <option value="UnusedResource">Unused resource</option>
+                <option value="HybridBenefitOpportunity">Hybrid Benefit</option>
+                <option value="ExpiredResource">Expired resource</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label mb-1" style="font-size:0.8125rem;font-weight:500;">Severity</label>
+            <select class="form-select form-select-sm" id="filter-severity">
+                <option value="">All</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+            </select>
+        </div>
+        <div class="col-6 col-md-2 d-flex align-items-end">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="filter-include-dismissed">
+                <label class="form-check-label" for="filter-include-dismissed" style="font-size:0.8125rem;">Show dismissed</label>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recommendations table -->
+<div id="recommendations-container">
+    <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+</div>
+
+<!-- Pagination -->
+<div id="pagination-bar" class="d-flex align-items-center justify-content-between mt-3" style="display:none!important;">
+    <div id="pagination-label" class="text-muted" style="font-size:0.8125rem;"></div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-outline-secondary" id="btn-prev" onclick="changePage(-1)" disabled>
+            <i class="bi bi-chevron-left"></i> Previous
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" id="btn-next" onclick="changePage(1)" disabled>
+            Next <i class="bi bi-chevron-right"></i>
+        </button>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+const PAGE_SIZE = 50;
+let currentPage = 0;
+let totalItems   = 0;
+let sortState    = { field: 'estimatedMonthlySaving', desc: true };
+
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (org?.id) {
+        const licence = await getLicence(org.id);
+        if (licence) {
+            if (licence.licenceLevel === 'Core' || licence.licenceLevel === 'None') {
+                showUnavailable('plan');
+                return;
+            }
+            if (licence.isExpired) {
+                showUnavailable('expired');
+                return;
+            }
+        }
+    }
+
+    await Promise.all([loadTenancies(), loadSubscriptions()]);
+    await Promise.all([loadSummary(), loadRecommendations()]);
+
+    // Filter change handlers
+    ['filter-tenancy','filter-subscription','filter-category','filter-severity'].forEach(id => {
+        document.getElementById(id).addEventListener('change', resetAndLoad);
+    });
+    document.getElementById('filter-include-dismissed').addEventListener('change', resetAndLoad);
+});
+
+function showUnavailable(reason) {
+    document.querySelector('.filter-bar').style.display = 'none';
+    document.getElementById('summary-cards').innerHTML = '';
+    const subtitle = document.getElementById('insights-subtitle');
+    const container = document.getElementById('recommendations-container');
+    if (reason === 'plan') {
+        subtitle.textContent = 'Not available on your plan';
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-lock"></i>
+                <p>Insights are not available on your current plan.</p>
+                <p class="text-muted" style="font-size:0.8125rem;">Upgrade to Control or above to access cost recommendations.</p>
+            </div>`;
+    } else {
+        subtitle.textContent = 'Subscription expired';
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-calendar-x"></i>
+                <p>Insights are not available — your subscription has expired.</p>
+                <p class="text-muted" style="font-size:0.8125rem;">Please renew your licence to continue using this feature.</p>
+            </div>`;
+    }
+}
+
+async function resetAndLoad() {
+    currentPage = 0;
+    await Promise.all([loadSummary(), loadRecommendations()]);
+}
+
+// ─── Loaders ────────────────────────────────────────────────────────────────
+
+async function loadTenancies() {
+    try {
+        const tenancies = await apiGet('/api/tenancies');
+        const sel = document.getElementById('filter-tenancy');
+        for (const t of tenancies) {
+            const opt = document.createElement('option');
+            opt.value = t.id;
+            opt.textContent = t.name;
+            sel.appendChild(opt);
+        }
+    } catch (_) {}
+}
+
+async function loadSubscriptions() {
+    try {
+        const subs = await apiGet('/api/subscriptions');
+        const sel = document.getElementById('filter-subscription');
+        for (const s of subs.items ?? subs) {
+            const opt = document.createElement('option');
+            opt.value = s.subscriptionId;
+            opt.textContent = s.name || s.subscriptionId;
+            sel.appendChild(opt);
+        }
+    } catch (_) {}
+}
+
+async function loadSummary() {
+    const params = buildFilterParams();
+    // Summary always excludes dismissed
+    const summaryParams = new URLSearchParams();
+    if (params.has('tenancyId'))      summaryParams.set('tenancyId', params.get('tenancyId'));
+    if (params.has('subscriptionId')) summaryParams.set('subscriptionId', params.get('subscriptionId'));
+
+    try {
+        const r = await apiFetch('/api/recommendations/summary?' + summaryParams.toString());
+        if (r.ok) renderSummaryCards(await r.json());
+        else document.getElementById('summary-cards').innerHTML = '';
+    } catch (_) {
+        document.getElementById('summary-cards').innerHTML = '';
+    }
+}
+
+async function loadRecommendations() {
+    const container = document.getElementById('recommendations-container');
+    container.innerHTML = '<div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>';
+
+    const params = buildFilterParams();
+    params.set('skip', currentPage * PAGE_SIZE);
+    params.set('take', PAGE_SIZE);
+
+    try {
+        const r = await apiFetch('/api/recommendations?' + params.toString());
+        if (!r.ok) {
+            if (r.status === 402) showUnavailable('expired');
+            else container.innerHTML = '<p class="text-danger">Failed to load recommendations.</p>';
+            return;
+        }
+        const result = await r.json();
+        totalItems = result.total;
+        renderRecommendations(result.items);
+        renderPagination();
+
+        const label = document.getElementById('insights-subtitle');
+        if (totalItems === 0) {
+            label.textContent = 'No recommendations found';
+        } else {
+            label.textContent = `${totalItems} recommendation${totalItems !== 1 ? 's' : ''} found`;
+        }
+    } catch (e) {
+        container.innerHTML = '<p class="text-danger">Failed to load recommendations.</p>';
+    }
+}
+
+function buildFilterParams() {
+    const params = new URLSearchParams();
+    const tenancyId     = document.getElementById('filter-tenancy').value;
+    const subscriptionId = document.getElementById('filter-subscription').value;
+    const category      = document.getElementById('filter-category').value;
+    const severity      = document.getElementById('filter-severity').value;
+    const dismissed     = document.getElementById('filter-include-dismissed').checked;
+
+    if (tenancyId)      params.set('tenancyId', tenancyId);
+    if (subscriptionId) params.set('subscriptionId', subscriptionId);
+    if (category)       params.set('category', category);
+    if (severity)       params.set('severity', severity);
+    if (dismissed)      params.set('includeDismissed', 'true');
+    params.set('sortBy', sortState.field);
+    params.set('sortDesc', sortState.desc);
+    return params;
+}
+
+window.setSort = function (field) {
+    if (sortState.field === field) {
+        sortState.desc = !sortState.desc;
+    } else {
+        sortState.field = field;
+        sortState.desc = field === 'estimatedMonthlySaving';
+    }
+    currentPage = 0;
+    loadRecommendations();
+};
+
+// ─── Rendering ──────────────────────────────────────────────────────────────
+
+function sortTh(label, field, style = '') {
+    const active = sortState.field === field;
+    const icon = active ? (sortState.desc ? 'bi-arrow-down' : 'bi-arrow-up') : 'bi-arrow-down-up';
+    return `<th class="sortable-header" style="${style}" onclick="setSort('${field}')">${label}<i class="bi ${icon} sort-icon${active ? ' active' : ''}"></i></th>`;
+}
+
+const CATEGORY_META = {
+    OrphanedResource:           { label: 'Orphaned Resource',      icon: 'bi-trash3',            color: '#ef4444', lifecycle: false },
+    StoppedVm:                  { label: 'Stopped VMs',            icon: 'bi-stop-circle',       color: '#f97316', lifecycle: false },
+    OverProvisioned:            { label: 'Over-Provisioned',       icon: 'bi-arrow-down-circle', color: '#eab308', lifecycle: false },
+    ScheduleOpportunity:        { label: 'Schedule Opportunity',   icon: 'bi-clock',             color: '#3b82f6', lifecycle: false },
+    ReservedInstanceOpportunity:{ label: 'Reserved Instance',      icon: 'bi-tag',               color: '#8b5cf6', lifecycle: false },
+    UnusedResource:             { label: 'Unused Resource',        icon: 'bi-slash-circle',      color: '#6b7280', lifecycle: false },
+    HybridBenefitOpportunity:  { label: 'Hybrid Benefit',         icon: 'bi-shield-check',      color: '#0ea5e9', lifecycle: false },
+    ExpiredResource:            { label: 'Expired Resource',       icon: 'bi-calendar-x',        color: '#dc2626', lifecycle: true  },
+};
+
+const SEVERITY_BADGE = {
+    Critical: 'badge badge-critical',
+    High:   'badge bg-danger',
+    Medium: 'badge bg-warning text-dark',
+    Low:    'badge bg-secondary',
+};
+
+function renderSummaryCards(summaries) {
+    const container = document.getElementById('summary-cards');
+    if (!summaries || summaries.length === 0) {
+        container.innerHTML = '';
+        return;
+    }
+
+    container.innerHTML = summaries.map(s => {
+        const meta   = CATEGORY_META[s.category] ?? { label: s.category, icon: 'bi-lightbulb', color: '#6b7280', lifecycle: false };
+        const amount = s.totalEstimatedMonthlySaving > 0
+            ? formatCost(s.totalEstimatedMonthlySaving, s.currency)
+            : null;
+        const amountLabel = meta.lifecycle ? 'in running cost' : 'potential saving';
+        return `
+            <div class="col-12 col-sm-6 col-xl-4">
+                <div class="stat-card d-flex align-items-center gap-3" style="cursor:pointer;"
+                     onclick="filterToCategory('${escHtml(s.category)}')">
+                    <div class="stat-icon" style="background:${meta.color}22;color:${meta.color};font-size:1.5rem;width:3rem;height:3rem;border-radius:0.75rem;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i class="bi ${escHtml(meta.icon)}"></i>
+                    </div>
+                    <div class="flex-grow-1 min-width-0">
+                        <div class="stat-label">${escHtml(meta.label)}</div>
+                        <div class="stat-value">${s.count} finding${s.count !== 1 ? 's' : ''}</div>
+                        ${amount ? `<div class="stat-delta negative" style="font-size:0.8125rem;">~${escHtml(amount)}/mo ${amountLabel}</div>` : ''}
+                    </div>
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function renderRecommendations(items) {
+    const container = document.getElementById('recommendations-container');
+
+    if (!items || items.length === 0) {
+        container.innerHTML = `
+            <div class="empty-state">
+                <i class="bi bi-lightbulb"></i>
+                <p>No recommendations match your filters. Run a snapshot to generate insights.</p>
+            </div>`;
+        return;
+    }
+
+    const rows = items.map(r => {
+        const meta       = CATEGORY_META[r.category] ?? { label: r.category, icon: 'bi-lightbulb', color: '#6b7280' };
+        const badge      = SEVERITY_BADGE[r.severity] ?? 'badge bg-secondary';
+        const saving     = r.estimatedMonthlySaving > 0 ? formatCost(r.estimatedMonthlySaving, r.currency) : null;
+        const dismissed  = !!r.dismissedAt;
+        const truncated  = r.detail.length > 120;
+        return `
+            <tr id="row-${escHtml(r.id)}" class="${dismissed ? 'text-muted' : ''}" data-detail="${escHtml(r.detail)}">
+                <td style="width:1%;white-space:nowrap;">
+                    <span style="color:${meta.color};font-size:1.1rem;"><i class="bi ${escHtml(meta.icon)}"></i></span>
+                </td>
+                <td>
+                    ${r.resourceId
+                        ? `<a href="/resources/${escHtml(r.resourceId)}" class="table-link fw-medium" style="font-size:0.875rem;">${escHtml(r.resourceName)}</a>`
+                        : `<span class="fw-medium" style="font-size:0.875rem;">${escHtml(r.resourceName)}</span>`
+                    }
+                    <div style="font-size:0.75rem;color:#9ca3af;font-family:monospace;">${escHtml(r.resourceGroup)} · ${escHtml(r.subscriptionName || r.subscriptionId)}</div>
+                </td>
+                <td style="white-space:nowrap;">
+                    <span class="${badge}" style="font-size:0.75rem;">${escHtml(r.severity)}</span>
+                </td>
+                <td style="white-space:nowrap;font-size:0.875rem;">
+                    ${escHtml(meta.label)}
+                </td>
+                <td style="font-size:0.8125rem;max-width:320px;${truncated ? 'cursor:pointer;' : ''}" ${truncated ? `onclick="toggleDetail('${escHtml(r.id)}')"` : ''}>
+                    ${escHtml(truncated ? r.detail.slice(0, 117) + '…' : r.detail)}
+                    ${truncated ? `<i class="bi bi-chevron-down ms-1 text-muted detail-chevron" style="font-size:0.7rem;vertical-align:middle;"></i>` : ''}
+                </td>
+                <td style="white-space:nowrap;text-align:right;font-size:0.875rem;font-weight:600;">
+                    ${saving ? escHtml(saving) + '/mo' : '<span class="text-muted">—</span>'}
+                </td>
+                <td style="white-space:nowrap;width:1%;">
+                    ${renderActionCell(r)}
+                </td>
+            </tr>`;
+    }).join('');
+
+    container.innerHTML = `
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table" style="font-size:0.875rem;">
+                    <thead>
+                        <tr>
+                            <th></th>
+                            ${sortTh('Resource', 'resourceName')}
+                            ${sortTh('Severity', 'severity')}
+                            ${sortTh('Category', 'category')}
+                            <th>Finding</th>
+                            ${sortTh('Est. saving', 'estimatedMonthlySaving', 'text-align:right;')}
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        </div>`;
+}
+
+function renderPagination() {
+    const bar   = document.getElementById('pagination-bar');
+    const label = document.getElementById('pagination-label');
+    const prev  = document.getElementById('btn-prev');
+    const next  = document.getElementById('btn-next');
+
+    if (totalItems <= PAGE_SIZE) {
+        bar.style.display = 'none';
+        return;
+    }
+
+    bar.style.removeProperty('display');
+    const start = currentPage * PAGE_SIZE + 1;
+    const end   = Math.min((currentPage + 1) * PAGE_SIZE, totalItems);
+    label.textContent = `${start}–${end} of ${totalItems}`;
+    prev.disabled = currentPage === 0;
+    next.disabled = end >= totalItems;
+}
+
+// ─── Actions ────────────────────────────────────────────────────────────────
+
+const ACTION_LABELS = {
+    NotRelevant:   'Not relevant',
+    AcceptedRisk:  'Accepted risk',
+    Implemented:   'Implemented',
+    FalsePositive: 'False positive',
+    Snoozed:       'Snoozed',
+    AutoResolved:  'Condition resolved',
+};
+
+function renderActionCell(r) {
+    if (r.dismissedAt) {
+        const label = r.actionTaken ? (ACTION_LABELS[r.actionTaken] ?? r.actionTaken) : 'Dismissed';
+        return `<span class="badge bg-secondary" style="font-size:0.7rem;">${escHtml(label)}</span>`;
+    }
+    if (r.snoozedUntil && new Date(r.snoozedUntil) > new Date()) {
+        const until = new Date(r.snoozedUntil).toLocaleDateString();
+        return `<span class="badge bg-info text-dark" style="font-size:0.7rem;" title="Snoozed until ${escHtml(until)}">Snoozed</span>`;
+    }
+    const id = escHtml(r.id);
+    return `
+        <div class="dropdown">
+            <button class="btn btn-sm btn-outline-secondary btn-sm-icon" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                <i class="bi bi-three-dots-vertical"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','NotRelevant',null,event)">Not relevant</a></li>
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','AcceptedRisk',null,event)">Accepted risk</a></li>
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','Implemented',null,event)">Implemented</a></li>
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','FalsePositive',null,event)">False positive</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','Snoozed',7,event)">Snooze 7 days</a></li>
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','Snoozed',30,event)">Snooze 30 days</a></li>
+                <li><a class="dropdown-item" href="#" onclick="applyAction('${id}','Snoozed',90,event)">Snooze 90 days</a></li>
+            </ul>
+        </div>
+    `;
+}
+
+window.applyAction = async function (id, action, snoozeDays, event) {
+    if (event) event.preventDefault();
+    const body = { action, snoozeDays };
+    const r = await apiFetch(`/api/recommendations/${id}/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    if (r.ok || r.status === 204) {
+        const row = document.getElementById(`row-${id}`);
+        if (row) {
+            row.classList.add('text-muted');
+            const actionCell = row.cells[row.cells.length - 1];
+            const label = action === 'Snoozed' ? 'Snoozed' : (ACTION_LABELS[action] ?? action);
+            actionCell.innerHTML = `<span class="badge bg-secondary" style="font-size:0.7rem;">${escHtml(label)}</span>`;
+        }
+        showToast(action === 'Snoozed' ? `Snoozed for ${snoozeDays} days` : 'Recommendation dismissed', 'success');
+        await loadSummary();
+        window.refreshNavBadges?.();
+    } else {
+        showToast('Failed to apply action', 'error');
+    }
+};
+
+window.toggleDetail = function (id) {
+    const row = document.getElementById(`row-${id}`);
+    const existing = document.getElementById(`detail-${id}`);
+    const chevron = row.querySelector('.detail-chevron');
+    if (existing) {
+        existing.remove();
+        if (chevron) { chevron.classList.replace('bi-chevron-up', 'bi-chevron-down'); }
+    } else {
+        const detail = row.dataset.detail;
+        const colCount = row.cells.length;
+        const expansionRow = document.createElement('tr');
+        expansionRow.id = `detail-${id}`;
+        expansionRow.innerHTML = `<td colspan="${colCount}" style="padding-top:0;padding-bottom:0.625rem;background:#f9fafb;border-top:none;">
+            <div style="padding:0.375rem 0.75rem;border-left:3px solid #e5e7eb;font-size:0.8125rem;color:#374151;">${escHtml(detail)}</div>
+        </td>`;
+        row.after(expansionRow);
+        if (chevron) { chevron.classList.replace('bi-chevron-down', 'bi-chevron-up'); }
+    }
+};
+
+window.filterToCategory = function (category) {
+    const sel = document.getElementById('filter-category');
+    sel.value = category;
+    resetAndLoad();
+};
+
+window.changePage = async function (delta) {
+    currentPage = Math.max(0, currentPage + delta);
+    await loadRecommendations();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;')
+        .replace(/>/g,'&gt;')
+        .replace(/"/g,'&quot;');
+}
+</script>
+}

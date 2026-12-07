@@ -1,0 +1,118 @@
+# Cirrova TODOs
+
+## Standing checks
+
+**Do not remove the items in this section — they are recurring rules, not one-off tasks.**
+
+### Route authorisation check
+
+Any change that adds, moves, or alters an API route — especially one taking an ID in the path — must be checked for cross-organisation access before it is considered done.
+
+For every affected route, confirm the path ID is resolved against something scoped to the caller, not just looked up by GUID. One of:
+
+- the loaded entity's `OrganisationId` is compared to `currentUser.OrganisationId` (or, for the organisation routes, to the org in the path the caller has been shown to own);
+- `TenancyAccessHelper.GetAllowedTenancyIdsAsync` is passed into the repository query;
+- `TenancyAccessHelper.IsTenancyInCurrentOrgAsync` gates the route before any role check;
+- the row is scoped to `currentUser.UserId` (favourites, API keys).
+
+Specific things that have gone wrong before and are easy to reintroduce:
+
+- **`IsOrgOwner` is a role check, not an organisation check.** `if (currentUser.IsOrgOwner) return true;` placed *before* the org boundary check grants an owner of one organisation access to another. The boundary check always comes first. This was the cause of every hole found in the September 2026 audit.
+- **Resolving an entity by GUID with no scoping at all.** Every `/api/tenancies/{id}` route did this.
+- **Calling an unscoped repository method from a user-facing endpoint.** `ICostAnomalyRepository.ResolveAsync(IEnumerable<Guid>)` is for the detector; user-facing callers need the scoped overload.
+- **A pair of endpoints where only one side checks.** The tenancy-access grant verified the tenancy belonged to the org; the revoke did not.
+
+Failing closed should return `NotFound`, not `Forbid`, so the response does not confirm that an inaccessible record exists. The UI must render a not-found state rather than an empty skeleton — `showNotFoundPage` in `wwwroot/js/api.js`.
+
+## Self-hosted conversion
+
+Converting the former commercial SaaS into the open-source self-hosted build. Do the phases in this order: the database model must be final (phases 1–2b and 5) before the PostgreSQL `InitialCreate` migration is generated. No data is migrated from the old platform — fresh installs only.
+
+- [x] **Phase 0 — Scaffold.** Repository created from the private source, Apache-2.0 licence, README, CONTRIBUTING, SECURITY, example dev config.
+- [ ] **Phase 1 — Remove licensing and demo mode.** Both licence systems (signed licence file, per-org `Saas*` plans/trials), every plan and expiry gate (all features always on), `LicenceEnforcementMiddleware`, trial/expiry background services, upgrade-token, platform-key auth, `Cirrova:Functions`/`WebsiteUrl`, licence UI. Retention becomes a `Cirrova:Retention:Days` setting (off by default). Remove `Demo/`, `RoutingCollectionService`, `Organisation.IsDemo` and the demo seed endpoint/UI.
+- [ ] **Phase 2 — Remove Beacon.** `IBeaconWebhookService`, `Beacon/`, every call site, `SupportEndpoints` and the support-case modal (replace with a GitHub Issues link), "Send to Beacon" admin action.
+- [ ] **Phase 2b — Single organisation.** Keep the `Organisation` table as a single row created by first-run `/register`. Remove org selection/switching (`/select-org`, `/switch-org`, `/me/memberships`, `ChooseOrg`, org-pending token), org creation and the admin organisation list. Merge platform admin into the org owner ("Admin"); move platform pages (email, infrastructure, logs, snapshot schedule) into admin settings. Multiple Azure tenancies per org stay.
+- [ ] **Phase 5 — Generic OIDC SSO.** Install-wide `Cirrova:Oidc:*` (Authority, ClientId, ClientSecret, Scopes, DisplayName, claim overrides), issuer validated. `User.EntraObjectId` → `ExternalSubject` + `ExternalIssuer`. Remove `OrganisationSsoConfig`, its routes and the admin-consent page. No JIT provisioning.
+- [ ] **Phase 3 — PostgreSQL.** `UseNpgsql` with retry; strip SQL Server column types/defaults/filters; `citext` for tag key/value columns; `ILike` for the three `Contains` searches; cost summary view as `ToSqlQuery`; UTC `DateTime` audit; delete SQL Server migrations and snapshot (owner generates the new `InitialCreate`); port `TagQueryTranslationTests`.
+- [ ] **Phase 4 — TimescaleDB.** `ResourceMetricDataPoints` and `ApplicationLogs` in Postgres (hypertables, compression and retention when the extension is present); `PgResourceMetricDataPointRepository` with `ON CONFLICT` upsert via COPY; `PostgresLogSink`; `IApplicationLogRepository` replacing the inline KQL in `LogEndpoints`/`PlatformEndpoints`; remove Kusto packages and `AdxOptions`.
+- [ ] **Phase 6 — Optional Azure services.** Key Vault optional (env vars by default); data-protection keys in Postgres (`PersistKeysToDbContext`); report storage on local disk with Blob optional; SMTP email (MailKit) with Graph optional; email template images served from `AppUrl` instead of cirrova.io; decide on keeping the `ManagedIdentity` tenancy credential type.
+- [ ] **Phase 7 — Packaging and docs.** Dockerfile, docker-compose (app + TimescaleDB), forwarded headers, health checks, self-hosting/OIDC/service-principal docs, GitHub Actions build + test (Testcontainers) + GHCR image.
+
+## Priority
+
+### Passkeys
+Phase 1 (registration, management, discoverable sign-in with autofill, passkey satisfies org MFA) is implemented. Outstanding:
+- **Set `Cirrova:Passkeys:RpId` in production before anyone registers a passkey.** It defaults to the host of `Cirrova:Platform:AppUrl`; passkeys are bound to the RP ID permanently, so changing it later (e.g. `cirrova.example.com` → `example.com`) invalidates them all. Add `Cirrova:Passkeys:Origins` if the app is served from more than one origin.
+- Not yet tested end to end against a real authenticator (Windows Hello / iCloud Keychain / Google Password Manager / a security key) — do that once the migration is in.
+- Send a security email when a passkey is added or removed.
+- Removing a passkey does not require re-authentication. Consider a recent-sign-in check for remove (and for TOTP removal).
+- Decide whether having a passkey should make password-only sign-in require a second factor (as TOTP does today). Currently a password still works on its own unless the org enforces MFA, in which case the user is sent back to use the passkey (`passkey_required`).
+- Passkey-only (passwordless) accounts and their recovery flow — deliberately out of scope for phase 1.
+
+### Auth hardening (found during the passkey work)
+- `POST /api/auth/login` and `/login/mfa` have no rate limiting. The passkey sign-in endpoints use `RateLimitingExtensions.AnonymousAuthPolicy` (30/min per IP); apply it to the password and TOTP endpoints too, and check `RemoteIpAddress` resolves to the client behind a reverse proxy (forwarded headers).
+
+### Security headers
+- `SecurityHeadersMiddleware` sends a CSP that still allows `'unsafe-inline'` for scripts and styles, which weakens its XSS protection. To drop it from `script-src`: move the ~80 inline `onclick=`/`onchange=` attributes (Budgets, Insights, Admin/Organisations, Anomalies, Reports, …) to `addEventListener`, then put a per-request nonce on the inline `<script>` blocks (one per page plus four in `_Layout.cshtml`). `style-src 'unsafe-inline'` can stay (600+ `style=` attributes; low risk).
+- Optionally self-host Bootstrap / Bootstrap Icons / Chart.js / qrcodejs (currently on jsdelivr and cdnjs) or add SRI hashes, so a CDN compromise can't inject script.
+
+### UI
+- Make the internal Cirrova tenant ID (used in Public API calls, e.g. CI/CD event recording) more visible in the UI — e.g. show it on the tenant detail page with a copy button.
+- API Key Management
+	- Keys should be able to be associated with specific tenancies / subscriptions or combinations of the same.
+	- Ensure that API keys created within organisation scopes are scope limited to the organisation. Or do we also need platform admin keys?
+
+- Reporting
+	- The **View Report** email notification contains what looks like a link to the report - View report → - but it's not a link at all. Make it a button to maintain consistency with other reports, and actually link it.
+
+### Public API
+
+See [`APITODO.md`](APITODO.md) for the full public API design and implementation plan.
+
+### Backend
+- Implement daily summary emails for users (configurable by the owner / tenancy admin), showing them their current spend, any alerts that have been triggered, and any newly-added resources, as well as a estimated monthly cost of those new resources.
+- **Weekly digest follow-ups** — the Monday weekly insight/anomaly digest is implemented (`WeeklyDigestService`, `WeeklyDigestBackgroundService`, per-user opt-out on the Communications profile tab). Outstanding:
+	- `IUserRepository.GetWeeklyDigestSubscribersAsync` loads every subscriber in one list each pass. Fine at current scale; page it before the user count gets large.
+	- No org-level control — an owner cannot turn the digest off for their whole organisation, only each user for themselves. Add an org setting if that is wanted.
+- **Reports are org-scoped, not tenancy-scoped** — report execution is now bounded to the owning organisation (`ReportExecutionService.ResolveSubscriptionScopeAsync`), and create/update reject definitions naming tenancies or subscriptions the caller cannot access. What remains is a product decision, not a hole: a report saved with *no* tenancy filter covers the whole organisation at run time, and any org member can read any report and download its results. If tenancy-level report visibility is wanted, the definition would need pinning to the creator's allowed tenancies at save time, plus a read-side filter on the list/detail routes.
+- **Authorisation regression tests** — a full audit of all 95 parameterised (`/{id}`) routes was completed and the cross-organisation holes it found are fixed, but there is still no test project, so none of it is covered. Worth adding `Cirrova.Api.Tests` with a cross-org case per route family: resources, tenancies, tenancy events, budgets, org tenancy-access, and the public API equivalents.
+- **Public API anomaly/insight get-by-id is capped at 1000 rows** — `PublicGetAnomaly` and `PublicGetInsight` fetch `take: 1000` and then `FirstOrDefault` in memory, so an anomaly or insight outside the first 1000 returns a spurious 404. Both repositories need a proper scoped `GetByIdAsync`. Correctness, not security — the tenancy scoping itself is sound.
+
+## Medium Term
+
+### Azure Reservations Tracking
+
+Azure Reserved Instances (VMs, SQL, CosmosDB, etc.) are not surfaced by the standard ARM subscription sweep and require a separate tenant-level query. The primary value-add is expiry/renewal alerting. Blocked on having a reservation to test against.
+
+**Data source**
+- `GET /providers/Microsoft.Capacity/reservationOrders` — lists all orders for a tenant
+- `GET /providers/Microsoft.Capacity/reservationOrders/{orderId}/reservations` — instances within an order
+- Each order has `expiryDate` and `renewProperties` (auto-renewal flag) — maps directly to `AzureResourceBase.ExpiresAt`
+
+**Required Azure permission**
+- `Microsoft.Capacity/reservationOrders/read` at billing account or tenant root scope — not covered by standard subscription `Reader` role. Surface this as a setup requirement in the UI/docs.
+
+**Implementation steps**
+1. Add `ReservationOrderResource : AzureResourceBase` in `Cirrova.Core` — properties: SKU, term (1yr/3yr), quantity, renewal status, purchase date, expiry date
+2. Add `ReservationOrderEnricher : IResourceEnricher` in `Cirrova.Infrastructure/Enrichers` — fetch order details and per-instance breakdown
+3. Add `ReservationTypeFriendlyNames` entries: `microsoft.capacity/reservationorders` → "Reservation Order", `microsoft.capacity/reservationorders/reservations` → "Reservation Instance"
+4. Extend `AzureCollectionService` with a dedicated reservation fetch loop — one query per `AzureTenancy`, not per subscription, inserted alongside the existing subscription sweep
+5. Add `ReservationExpiring` to `AlertEventType` enum and fire it post-collection for reservations expiring within a configurable window (suggest 30/60/90 days); wire through `AlertDispatcher`
+6. DB migration required for the new TPC table
+
+
+
+### Mandatory Tag Policy and Tag-Based Reporting
+
+**Built** (first cut): org-level mandatory tag list (`RequiredTags`, `/api/tag-policy`, Organisation Settings > Tag policy with a compliance view), normalised `ResourceTags` table kept in sync by `ResourceRepository.BulkUpsertAsync` and backfilled from the JSON `Tags` column by the migration (`OPENJSON`), `ResourceTypeTagSupport` reference list seeded at startup from Microsoft's tag-support list (admin overrides via `/api/admin/platform/tag-support`), `Missing mandatory tags` and `Resources by tag` report types (CSV/PDF/XLSX, scheduled, cross-tenant, org-scoped), tag filters on `/api/resources` now served from `ResourceTags`, and public API `GET /tag-policy` plus `GET /resources` (org-wide) and `tagKey` / `tagValue` / `missingTagKey` filters on the per-tenant resource list.
+
+Decisions taken: an empty or blank tag value counts as missing; `hidden-link:` tags are not indexed; compliance is strict (the tag must be on the resource, not inherited from the resource group); the policy is per organisation only.
+
+**Still to do**
+- Platform admin UI for the tag-support overrides (API only today). Refresh the seed when Microsoft updates the list (`Tagging/resource-type-tag-support.csv`).
+- Optional allowed-values list per mandatory tag; tenancy-level extra required tags; compliance trend over time; alert for newly-added non-compliant resources.
+- Show excluded (non-taggable) types in report output rather than only in the UI hint.
+
+## Long Term
+
+- Implement resource automation. Be able to action insight recommendations from within the portal.

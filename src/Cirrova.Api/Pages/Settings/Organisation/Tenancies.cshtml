@@ -1,0 +1,454 @@
+@page "/org-settings/tenancies"
+@{
+    ViewData["Title"] = "Admin — Tenants";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>Tenants</h1>
+                <div class="text-muted">Manage your Azure tenant connections</div>
+            </div>
+            <button class="btn btn-primary btn-sm" id="add-tenancy-btn">
+                <i class="bi bi-plus-lg me-1"></i>Add tenant
+            </button>
+        </div>
+
+        <div class="data-table-wrapper">
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Azure Tenant ID</th>
+                            <th>Credential type</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tenancies-tbody">
+                        <tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- Add tenancy modal -->
+<div class="modal fade" id="addTenancyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add tenant</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="add-tenancy-error" class="alert alert-danger d-none"></div>
+                <div id="test-tenancy-result" class="alert d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Name <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control" id="t-name" placeholder="e.g. Production" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Azure Tenant ID <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control font-monospace" id="t-tenant-id" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Credential type</label>
+                    <select class="form-select" id="t-cred-type">
+                        <option value="0">Service Principal (Client Secret)</option>
+                        <option value="2">Certificate</option>
+                        <option value="1">Managed Identity</option>
+                    </select>
+                </div>
+                <div id="t-sp-fields">
+                    <div class="mb-3">
+                        <label class="form-label">Client ID</label>
+                        <input type="text" class="form-control font-monospace" id="t-client-id" placeholder="Application (client) ID" />
+                    </div>
+                    <div class="mb-3" id="t-secret-field">
+                        <label class="form-label">Client secret</label>
+                        <input type="password" class="form-control" id="t-client-secret" />
+                    </div>
+                    <div class="mb-3 d-none" id="t-cert-field">
+                        <label class="form-label">Certificate thumbprint</label>
+                        <input type="text" class="form-control font-monospace" id="t-cert-thumb" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-secondary" id="test-tenancy-btn">
+                    <span id="test-tenancy-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    <i class="bi bi-shield-check me-1" id="test-tenancy-icon"></i>Test credentials
+                </button>
+                <div>
+                    <button type="button" class="btn btn-secondary me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="add-tenancy-confirm">
+                        <span id="add-tenancy-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                        Add tenant
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div class="modal fade" id="deleteTenancyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete tenant</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>You are about to permanently delete <strong id="delete-tenancy-name"></strong>. This cannot be undone.</p>
+                <div id="delete-summary-loading" class="text-center text-muted py-2">
+                    <div class="spinner-border spinner-border-sm me-1"></div> Loading impact summary…
+                </div>
+                <div id="delete-summary" class="d-none mb-3">
+                    <p class="text-muted mb-2" style="font-size:0.875rem;">The following data will be permanently removed:</p>
+                    <ul class="mb-0" style="font-size:0.875rem;" id="delete-summary-list"></ul>
+                </div>
+                <div class="mt-3">
+                    <label class="form-label form-label-sm">Type the tenant name to confirm</label>
+                    <input type="text" class="form-control form-control-sm" id="delete-name-confirm" placeholder="" autocomplete="off" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="delete-tenancy-confirm" disabled>
+                    <span id="delete-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    let isOrgOwner = false;
+
+    try {
+        const orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        isOrgOwner = me?.isOwner === true;
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    if (!isOrgOwner) {
+        // Allow if the user is a tenancy admin for at least one tenancy
+        let isTenancyAdmin = false;
+        try {
+            const memberships = await apiGet('/api/auth/me/memberships');
+            isTenancyAdmin = memberships.tenancies?.some(m => m.role === 'Admin') === true;
+        } catch {}
+
+        if (!isTenancyAdmin) {
+            document.getElementById('access-denied').classList.remove('d-none');
+            return;
+        }
+
+        // Hide org-owner-only controls
+        document.getElementById('add-tenancy-btn').classList.add('d-none');
+    }
+
+    document.getElementById('org-layout').classList.remove('d-none');
+
+    let deleteTargetId = null;
+    const addModal    = new bootstrap.Modal(document.getElementById('addTenancyModal'));
+    const deleteModal = new bootstrap.Modal(document.getElementById('deleteTenancyModal'));
+
+    await loadTenancies();
+
+    document.getElementById('add-tenancy-btn').addEventListener('click', () => {
+        document.getElementById('add-tenancy-error').classList.add('d-none');
+        document.getElementById('test-tenancy-result').classList.add('d-none');
+        ['t-name','t-tenant-id','t-client-id','t-client-secret','t-cert-thumb'].forEach(id => {
+            document.getElementById(id).value = '';
+        });
+        addModal.show();
+    });
+
+    document.getElementById('t-cred-type').addEventListener('change', function () {
+        const isCert = this.value === '2';
+        const isMI   = this.value === '1';
+        document.getElementById('t-sp-fields').style.display = isMI ? 'none' : '';
+        document.getElementById('t-secret-field').style.display = isCert ? 'none' : '';
+        document.getElementById('t-cert-field').classList.toggle('d-none', !isCert);
+    });
+
+    document.getElementById('add-tenancy-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('add-tenancy-spinner');
+        const errorEl = document.getElementById('add-tenancy-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const credType = parseInt(document.getElementById('t-cred-type').value);
+        const body = {
+            name:                  document.getElementById('t-name').value.trim(),
+            azureTenantId:         document.getElementById('t-tenant-id').value.trim(),
+            credentialType:        credType,
+            clientId:              document.getElementById('t-client-id').value.trim() || null,
+            clientSecret:          document.getElementById('t-client-secret').value || null,
+            certificateThumbprint: document.getElementById('t-cert-thumb').value.trim() || null,
+        };
+
+        if (!body.name || !body.azureTenantId) {
+            errorEl.textContent = 'Name and Azure Tenant ID are required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        try {
+            const r = await apiPost('/api/tenancies', body);
+            if (r.ok || r.status === 201) {
+                addModal.hide();
+                showToast('Tenant added', 'success');
+                await loadTenancies();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || resp || 'Failed to create tenant.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('test-tenancy-btn').addEventListener('click', async function () {
+        const btn       = this;
+        const spinner   = document.getElementById('test-tenancy-spinner');
+        const icon      = document.getElementById('test-tenancy-icon');
+        const resultEl  = document.getElementById('test-tenancy-result');
+        const errorEl   = document.getElementById('add-tenancy-error');
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        icon.classList.add('d-none');
+        resultEl.classList.add('d-none');
+        errorEl.classList.add('d-none');
+
+        const credType = parseInt(document.getElementById('t-cred-type').value);
+        const body = {
+            name:                  document.getElementById('t-name').value.trim() || '(test)',
+            azureTenantId:         document.getElementById('t-tenant-id').value.trim(),
+            credentialType:        credType,
+            clientId:              document.getElementById('t-client-id').value.trim() || null,
+            clientSecret:          document.getElementById('t-client-secret').value || null,
+            certificateThumbprint: document.getElementById('t-cert-thumb').value.trim() || null,
+        };
+
+        if (!body.azureTenantId) {
+            resultEl.className = 'alert alert-warning';
+            resultEl.textContent = 'Please enter an Azure Tenant ID before testing.';
+            resultEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            icon.classList.remove('d-none');
+            return;
+        }
+
+        try {
+            const r = await apiPost('/api/tenancies/test-credentials', body);
+            if (r.ok) {
+                const data = await r.json().catch(() => ({}));
+                const n = data.subscriptionCount ?? 0;
+                resultEl.className = 'alert alert-success';
+                resultEl.textContent = `Credentials valid — ${n} subscription${n === 1 ? '' : 's'} visible.`;
+            } else {
+                const data = await r.json().catch(() => ({}));
+                resultEl.className = 'alert alert-danger';
+                resultEl.textContent = data.error || 'Credential test failed.';
+            }
+        } catch {
+            resultEl.className = 'alert alert-danger';
+            resultEl.textContent = 'Could not connect to the server.';
+        }
+
+        resultEl.classList.remove('d-none');
+        btn.disabled = false;
+        spinner.classList.add('d-none');
+        icon.classList.remove('d-none');
+    });
+
+    document.getElementById('delete-tenancy-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('delete-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/tenancies/${deleteTargetId}`);
+            if (r.ok || r.status === 204) {
+                deleteModal.hide();
+                showToast('Tenant deleted', 'success');
+                await loadTenancies();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                showToast(resp.error || 'Failed to delete tenant', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    async function loadTenancies() {
+        const tbody = document.getElementById('tenancies-tbody');
+        try {
+            const tenancies = await apiGet('/api/tenancies');
+            if (tenancies.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><i class="bi bi-building"></i><p>No tenants yet. Add one to start collecting resources.</p></div></td></tr>';
+                return;
+            }
+            tbody.innerHTML = tenancies.map(t => {
+                const cred = t.credentials?.find(c => c.isActive) ?? t.credentials?.[0];
+                const credTypeMap = {
+                    'ServicePrincipalSecret':      'Service Principal (Client Secret)',
+                    'ServicePrincipalCertificate': 'Certificate',
+                    'ManagedIdentity':             'Managed Identity'
+                };
+                const credTypeLabel = cred ? (credTypeMap[cred.credentialType] ?? cred.credentialType) : '—';
+                const credSetHtml   = cred
+                    ? `<div style="font-size:0.75rem;color:#6b7280;margin-top:1px;">Set ${formatDate(cred.createdAt)}</div>`
+                    : '';
+                const statusHtml = t.isEnabled
+                    ? '<span class="badge bg-success bg-opacity-10 text-success" style="font-size:0.75rem;">Enabled</span>'
+                    : '<span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;">Disabled</span>';
+                const credFailHtml = t.credentialStatus === 'Invalid'
+                    ? `<span class="badge bg-danger bg-opacity-10 text-danger ms-1" style="font-size:0.75rem;" title="${escHtml(t.credentialLastError ?? 'Credential check failed')}"><i class="bi bi-exclamation-circle me-1"></i>Credential failure</span>`
+                    : '';
+                const escapedName = escHtml(t.name).replace(/'/g, "\\'");
+                const ccHtml = t.costCentreTagPrefix
+                    ? `<div style="font-size:0.75rem;color:#6b7280;margin-top:2px;"><i class="bi bi-tag me-1"></i>Cost centre: <span class="font-monospace">${escHtml(t.costCentreTagPrefix)}</span></div>`
+                    : '';
+                return `<tr>
+                    <td class="fw-medium"><a href="/org-settings/tenancies/${t.id}" class="text-decoration-none text-body">${escHtml(t.name)}</a>${ccHtml}</td>
+                    <td class="font-monospace" style="font-size:0.8125rem;">${escHtml(t.azureTenantId)}</td>
+                    <td>${escHtml(credTypeLabel)}${credSetHtml}</td>
+                    <td>${statusHtml}${credFailHtml}</td>
+                    <td>${formatDate(t.createdAt)}</td>
+                    <td class="text-end">
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-outline-secondary btn-sm-icon" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false">
+                                <i class="bi bi-three-dots-vertical"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="/org-settings/tenancies/${t.id}">
+                                    <i class="bi bi-gear me-2"></i>Settings
+                                </a></li>
+                                ${isOrgOwner ? `
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="#" onclick="toggleTenancy('${t.id}', ${!t.isEnabled});return false;">
+                                    <i class="bi bi-toggle-${t.isEnabled ? 'on' : 'off'} me-2"></i>${t.isEnabled ? 'Disable' : 'Enable'}
+                                </a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item text-danger" href="#" onclick="promptDelete('${t.id}', '${escapedName}');return false;">
+                                    <i class="bi bi-trash3 me-2"></i>Delete
+                                </a></li>` : ''}
+                            </ul>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+        } catch {
+            tbody.innerHTML = '<tr><td colspan="6" class="text-danger text-center p-3">Failed to load tenants.</td></tr>';
+        }
+    }
+
+    window.toggleTenancy = async function (id, isEnabled) {
+        try {
+            const r = await apiPut(`/api/tenancies/${id}`, { isEnabled });
+            if (r.ok) {
+                await loadTenancies();
+            } else {
+                showToast('Failed to update tenant', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        }
+    };
+
+    document.getElementById('delete-name-confirm').addEventListener('input', function () {
+        const expected = document.getElementById('delete-tenancy-name').textContent;
+        document.getElementById('delete-tenancy-confirm').disabled = this.value !== expected;
+    });
+
+    window.promptDelete = async function (id, name) {
+        deleteTargetId = id;
+        document.getElementById('delete-tenancy-name').textContent = name;
+        document.getElementById('delete-name-confirm').value = '';
+        document.getElementById('delete-tenancy-confirm').disabled = true;
+        document.getElementById('delete-summary').classList.add('d-none');
+        document.getElementById('delete-summary-loading').classList.remove('d-none');
+        deleteModal.show();
+
+        try {
+            const s = await apiGet(`/api/tenancies/${id}/summary`);
+            const items = [
+                [s.subscriptionCount,   'subscription',    'subscriptions'],
+                [s.resourceCount,       'resource',        'resources'],
+                [s.costRowCount,        'cost row',        'cost rows'],
+                [s.anomalyCount,        'anomaly',         'anomalies'],
+                [s.recommendationCount, 'recommendation',  'recommendations'],
+                [s.budgetCount,         'budget',          'budgets'],
+            ].filter(([n]) => n > 0);
+
+            const list = document.getElementById('delete-summary-list');
+            list.innerHTML = items.length
+                ? items.map(([n, singular, plural]) =>
+                    `<li>${n.toLocaleString()} ${n === 1 ? singular : plural}</li>`).join('')
+                : '<li class="text-muted">No associated data found.</li>';
+
+            document.getElementById('delete-summary-loading').classList.add('d-none');
+            document.getElementById('delete-summary').classList.remove('d-none');
+        } catch {
+            document.getElementById('delete-summary-loading').classList.add('d-none');
+            document.getElementById('delete-summary').classList.remove('d-none');
+            document.getElementById('delete-summary-list').innerHTML =
+                '<li class="text-muted">Could not load impact summary.</li>';
+        }
+    };
+
+});
+
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

@@ -1,0 +1,144 @@
+@page "/choose-org"
+@{
+    Layout = "_LoginLayout";
+    ViewData["Title"] = "Choose organisation";
+}
+
+<div class="auth-card">
+    <h1 class="h5 fw-bold text-center mb-1">Choose organisation</h1>
+    <p class="text-center text-muted mb-4" style="font-size:0.875rem;">
+        Your account belongs to multiple organisations.
+    </p>
+
+    <div id="org-list" class="d-flex flex-column gap-2 mb-3"></div>
+    <div id="org-error" class="alert alert-danger d-none" role="alert"></div>
+</div>
+
+@section Scripts {
+<script>
+    // The page works in two modes:
+    //   1. Login flow  — sessionStorage has 'cirrova_org_pending' written by login/SSO pages.
+    //   2. Switch flow — user is already authenticated and wants to switch organisation.
+
+    const pending = (function () {
+        const raw = sessionStorage.getItem('cirrova_org_pending');
+        if (!raw) return null;
+        try { return JSON.parse(raw); } catch { return null; }
+    })();
+
+    if (pending) {
+        // Login flow — remove the pending data and render the chooser immediately.
+        sessionStorage.removeItem('cirrova_org_pending');
+        // Persist the full org list now so the sidebar switcher works after login completes.
+        // (The select-org response only returns the chosen org, not the full list.)
+        if (pending.organisations) {
+            localStorage.setItem('cirrova_orgs', JSON.stringify(pending.organisations));
+        }
+        renderOrgs(pending.organisations, pending.orgPendingToken);
+    } else if (isAuthenticated()) {
+        // Switch flow — fetch the user's organisations from the API.
+        fetch('/api/auth/me/memberships', { headers: { Authorization: 'Bearer ' + getToken() } })
+            .then(r => r.ok ? r.json() : Promise.reject())
+            .then(data => renderOrgs(data.organisations, null))
+            .catch(() => showError('Could not load your organisations. Please try again.'));
+    } else {
+        window.location.href = '/login';
+    }
+
+    function renderOrgs(orgs, orgPendingToken) {
+        const list = document.getElementById('org-list');
+        list.innerHTML = '';
+
+        orgs.forEach(org => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'btn btn-outline-secondary text-start d-flex align-items-center gap-3';
+            btn.style.padding = '0.6rem 0.75rem';
+
+            // Logo or initials placeholder
+            const logoWrap = document.createElement('div');
+            logoWrap.style.cssText = 'width:48px;height:48px;flex-shrink:0;border-radius:8px;overflow:hidden;background:#e9ecef;display:flex;align-items:center;justify-content:center;';
+
+            if (org.hasLogo) {
+                const img = document.createElement('img');
+                img.src = `/api/organisations/${org.id}/logo`;
+                img.alt = org.name;
+                img.style.cssText = 'width:48px;height:48px;object-fit:contain;';
+                logoWrap.appendChild(img);
+            } else {
+                const initials = org.name.trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2);
+                logoWrap.textContent = initials;
+                logoWrap.style.cssText += 'font-weight:600;font-size:1.1rem;color:#6c757d;';
+            }
+
+            const text = document.createElement('div');
+            text.innerHTML = `<strong>${escapeHtml(org.name)}</strong>${org.isOwner ? ' <span class="badge bg-secondary ms-1" style="font-size:0.7rem;">Owner</span>' : ''}`;
+
+            btn.appendChild(logoWrap);
+            btn.appendChild(text);
+            btn.addEventListener('click', () => selectOrg(org.id ?? org.organisationId, orgPendingToken));
+            list.appendChild(btn);
+        });
+    }
+
+    async function selectOrg(orgId, orgPendingToken) {
+        const errorEl = document.getElementById('org-error');
+        errorEl.classList.add('d-none');
+
+        try {
+            let r, data;
+            if (orgPendingToken) {
+                // Login flow
+                r = await fetch('/api/auth/login/select-org', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ orgPendingToken, organisationId: orgId })
+                });
+            } else {
+                // Switch flow
+                r = await fetch('/api/auth/switch-org', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer ' + getToken()
+                    },
+                    body: JSON.stringify({ organisationId: orgId })
+                });
+            }
+
+            if (!r.ok) throw new Error();
+
+            data = await r.json();
+
+            const status = data.status || 'ok';
+            if (status === 'passkey_required') {
+                // The chosen org enforces MFA and this account's second factor is a passkey.
+                sessionStorage.removeItem('cirrova_org_pending');
+                window.location.href = '/login?error=passkey_required';
+                return;
+            }
+
+            setAuth(data);
+            if (status === 'must_change_password') {
+                window.location.href = '/settings/account/security?changePassword=1';
+            } else if (status === 'mfa_setup_required') {
+                window.location.href = '/settings/account/security?setupMfa=1';
+            } else {
+                window.location.href = '/';
+            }
+        } catch {
+            showError('Could not select that organisation. Please try again.');
+        }
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('org-error');
+        el.textContent = msg;
+        el.classList.remove('d-none');
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+</script>
+}
