@@ -1,6 +1,5 @@
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 
 namespace Cirrova.Api.Endpoints;
@@ -21,11 +20,6 @@ public static class RecommendationEndpoints
             IOrganisationRepository orgRepo,
             CancellationToken ct) =>
         {
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                return Results.Problem("Insights are not available while your subscription is expired.", statusCode: 402);
-
             var allowedTenancyIds = await TenancyAccessHelper.GetAllowedTenancyIdsAsync(currentUser, orgRepo, ct);
             var subscriptions = await tenancyRepo.GetSubscriptionsAsync(allowedTenancyIds, ct);
             var subscriptionIds = subscriptions.Select(s => s.SubscriptionId).ToList();
@@ -59,11 +53,6 @@ public static class RecommendationEndpoints
         {
             take = Math.Clamp(take, 1, 200);
             skip = Math.Max(0, skip);
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                return Results.Problem("Insights are not available while your subscription is expired.", statusCode: 402);
 
             var allowedTenancyIds = await TenancyAccessHelper.GetAllowedTenancyIdsAsync(currentUser, orgRepo, ct);
 

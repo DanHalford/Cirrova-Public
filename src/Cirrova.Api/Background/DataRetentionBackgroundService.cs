@@ -1,20 +1,31 @@
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 
 namespace Cirrova.Api.Background;
 
 /// <summary>
-/// Runs once daily at 02:00 UTC and purges data older than each organisation's
-/// retention window as determined by <see cref="OrgLicenceEntitlements.RetentionDays"/>.
-/// Organisations on Enterprise (null RetentionDays) are skipped — no enforced limit.
+/// Runs once daily at 02:00 UTC and purges daily costs, anomalies and completed snapshot
+/// runs older than <c>Cirrova:Retention:Days</c>. Retention is off (data is kept
+/// indefinitely) when the setting is missing or not a positive number.
 /// </summary>
 public sealed class DataRetentionBackgroundService(
     IServiceScopeFactory scopeFactory,
+    IConfiguration configuration,
     ILogger<DataRetentionBackgroundService> logger) : BackgroundService
 {
+    public const string RetentionDaysKey = "Cirrova:Retention:Days";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation("Data retention service started");
+        var retentionDays = configuration.GetValue<int?>(RetentionDaysKey);
+        if (retentionDays is null or <= 0)
+        {
+            logger.LogInformation(
+                "Data retention is disabled; data is kept indefinitely. Set {Key} to a number of days to enable it",
+                RetentionDaysKey);
+            return;
+        }
+
+        logger.LogInformation("Data retention service started with a {RetentionDays}-day window", retentionDays);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -34,13 +45,13 @@ public sealed class DataRetentionBackgroundService(
                 break;
             }
 
-            await RunRetentionPassAsync(stoppingToken);
+            await RunRetentionPassAsync(retentionDays.Value, stoppingToken);
         }
 
         logger.LogInformation("Data retention service stopped");
     }
 
-    private async Task RunRetentionPassAsync(CancellationToken ct)
+    private async Task RunRetentionPassAsync(int retentionDays, CancellationToken ct)
     {
         try
         {
@@ -56,14 +67,10 @@ public sealed class DataRetentionBackgroundService(
             {
                 if (ct.IsCancellationRequested) break;
 
-                var entitlements = OrgLicenceEntitlements.For(org);
-                if (entitlements.RetentionDays is null)
-                    continue; // Enterprise / Partner — no enforced limit
-
                 try
                 {
-                    var cutoffDate     = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-entitlements.RetentionDays.Value));
-                    var cutoffDateTime = DateTime.UtcNow.AddDays(-entitlements.RetentionDays.Value);
+                    var cutoffDateTime = DateTime.UtcNow.AddDays(-retentionDays);
+                    var cutoffDate     = DateOnly.FromDateTime(cutoffDateTime);
 
                     var costs     = await resourceRepo.PurgeDailyCostsOlderThanAsync(org.Id, cutoffDate, ct);
                     var anomalies = await anomalyRepo.PurgeOlderThanAsync(org.Id, cutoffDate, ct);

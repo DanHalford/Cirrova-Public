@@ -1,6 +1,5 @@
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 
 namespace Cirrova.Api.Endpoints;
@@ -25,13 +24,6 @@ public static class NavBadgeEndpoints
             IOrganisationRepository orgRepo,
             CancellationToken ct) =>
         {
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-
-            // Nav chrome must never fail the page. An expired licence hides both items
-            // anyway, so report zeros rather than an error the layout has to handle.
-            if (org is null || OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                return Results.Ok(new { anomalies = 0, insights = 0 });
-
             var allowedTenancyIds = await TenancyAccessHelper.GetAllowedTenancyIdsAsync(currentUser, orgRepo, ct);
 
             var anomalies = await anomalyRepo.GetUnacknowledgedCountAsync(

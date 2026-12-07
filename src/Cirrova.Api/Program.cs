@@ -93,14 +93,12 @@ builder.Services.AddHostedService<ScheduledCollectionBackgroundService>();
 builder.Services.AddHostedService<ReportBackgroundService>();
 builder.Services.AddHostedService<ScheduledReportBackgroundService>();
 builder.Services.AddHostedService<DataRetentionBackgroundService>();
-builder.Services.AddHostedService<TrialNudgeBackgroundService>();
-builder.Services.AddHostedService<LicenceExpiryBackgroundService>();
 builder.Services.AddHostedService<WebhookRetryBackgroundService>();
 builder.Services.AddHostedService<SnapshotRunWatchdogBackgroundService>();
 builder.Services.AddHostedService<CredentialValidationBackgroundService>();
 builder.Services.AddHostedService<WeeklyDigestBackgroundService>();
 
-// HTTP client factory — used by background services that call external APIs (e.g. trial nudge emails)
+// HTTP client factory — used by background services that call external APIs
 builder.Services.AddHttpClient();
 
 // JSON serialisation options shared by all minimal-API endpoints.
@@ -216,10 +214,6 @@ if (missingKeys.Count > 0)
 else
     app.Logger.LogInformation("Startup configuration validation passed. All critical keys present.");
 
-// Log licence status on startup so it's visible in the application log
-var licenceService = app.Services.GetRequiredService<ILicenceService>();
-app.Logger.LogInformation("Platform licence status: {Status}.", licenceService.Status);
-
 // Resolve Beacon singleton now so its startup log fires through Serilog
 app.Services.GetRequiredService<IBeaconWebhookService>();
 
@@ -266,7 +260,6 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseMiddleware<Cirrova.Api.Middleware.LicenceEnforcementMiddleware>();
 app.UseRateLimiter();
 
 
@@ -291,7 +284,6 @@ app.MapTenancyEventEndpoints();
 app.MapReportEndpoints();
 app.MapTagPolicyEndpoints();
 app.MapLogEndpoints();
-app.MapLicenceEndpoints();
 app.MapCostEndpoints();
 app.MapPlatformEndpoints();
 app.MapPublicApiV1Endpoints();

@@ -1,4 +1,3 @@
-using Cirrova.Core.Enums;
 using Cirrova.Core.Models.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -46,27 +45,6 @@ public class OrganisationConfiguration : IEntityTypeConfiguration<Organisation>
 
         builder.Property(o => o.LogoMediaType)
                .HasMaxLength(100);
-
-        // SaaS licensing columns
-        builder.Property(o => o.SaasLicenceLevel)
-               .IsRequired()
-               .HasDefaultValue(SaasLicenceLevel.None);
-        builder.Property(o => o.SaasIsTrial)
-               .IsRequired()
-               .HasDefaultValue(false);
-        builder.Property(o => o.SaasTrialStartedAt)
-               .HasColumnType("datetime2");
-        // Override fields — null defers to plan defaults derived from SaasLicenceLevel
-        builder.Property(o => o.SaasMaxResources);
-        builder.Property(o => o.SaasMaxTenancies);
-        builder.Property(o => o.SaasIsMultiOrg)
-               .IsRequired()
-               .HasDefaultValue(false);
-        builder.Property(o => o.SaasIsWhiteLabel)
-               .IsRequired()
-               .HasDefaultValue(false);
-        builder.Property(o => o.SaasLicenceExpiresAt)
-               .HasColumnType("datetime2");
 
         // Restrict delete — don't cascade wipe all tenancies if an org is removed
         builder.HasMany(o => o.Tenancies)

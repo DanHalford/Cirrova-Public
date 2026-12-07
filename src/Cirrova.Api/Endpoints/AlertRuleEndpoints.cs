@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models.Alerting;
 
 namespace Cirrova.Api.Endpoints;
@@ -29,11 +28,6 @@ public static class AlertRuleEndpoints
             AlertEventType? eventType = null) =>
         {
             if (!currentUser.IsOrgOwner) return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (!OrgLicenceEntitlements.For(org).AlertRules)
-                return Results.Problem("Alert rules require a Control licence or above.", statusCode: 403);
 
             var rules = await repo.GetByOrganisationAsync(currentUser.OrganisationId, eventType, ct);
             return Results.Ok(rules.Select(ProjectRule));
@@ -68,11 +62,6 @@ public static class AlertRuleEndpoints
             CancellationToken ct) =>
         {
             if (!currentUser.IsOrgOwner) return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (!OrgLicenceEntitlements.For(org).AlertRules)
-                return Results.Problem("Alert rules require a Control licence or above.", statusCode: 403);
 
             if (string.IsNullOrWhiteSpace(request.Name))
                 return Results.BadRequest(new { error = "Name is required." });
@@ -172,11 +161,6 @@ public static class AlertRuleEndpoints
             CancellationToken ct) =>
         {
             if (!currentUser.IsOrgOwner) return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (!OrgLicenceEntitlements.For(org).AlertRules)
-                return Results.Problem("Alert rules require a Control licence or above.", statusCode: 403);
 
             var rule = await repo.GetByIdAsync(id, ct);
             if (rule is null || rule.OrganisationId != currentUser.OrganisationId)

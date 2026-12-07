@@ -55,7 +55,6 @@ internal static class ResponseMapper
         DefaultCurrency = org.DefaultCurrency,
         EnforceMfa = org.EnforceMfa,
         HasLogo = org.LogoData is not null,
-        LicenceLevel = org.SaasLicenceLevel.ToString(),
         Members = org.Members.Select(m => m.ToResponse()).ToList()
     };
 

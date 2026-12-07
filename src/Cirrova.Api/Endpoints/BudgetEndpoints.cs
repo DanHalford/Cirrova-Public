@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 
 namespace Cirrova.Api.Endpoints;
@@ -89,13 +88,6 @@ public static class BudgetEndpoints
             ITenancyRepository tenancyRepo,
             CancellationToken ct) =>
         {
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null)
-                return Results.Problem("Organisation not found.", statusCode: 500);
-
-            if (!OrgLicenceEntitlements.For(org).BudgetsAndAlerts)
-                return Results.Problem("Budgets and alerts are not available on your current plan. Please upgrade to Control or above.", statusCode: 403);
-
             Budget budget;
 
             switch (request.Scope)

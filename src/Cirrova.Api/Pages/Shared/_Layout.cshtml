@@ -193,10 +193,6 @@
 
         <!-- Main content -->
         <div class="flex-grow-1 d-flex flex-column min-width-0" id="main-wrapper">
-            <div id="trial-banner" class="d-none alert alert-warning rounded-0 mb-0 py-2 px-4 text-center" role="alert">
-                <i class="bi bi-clock me-2"></i><span id="trial-banner-message"></span>
-                <a href="/org-settings/licence" class="ms-3 alert-link fw-semibold">Subscribe now</a>
-            </div>
             <div id="credential-failure-banner" class="d-none alert alert-danger rounded-0 mb-0 py-2 px-4 text-center" role="alert">
                 <i class="bi bi-exclamation-circle me-2"></i><span id="credential-failure-banner-message"></span>
             </div>
@@ -219,26 +215,6 @@
     <script src="~/js/api.js" asp-append-version="true"></script>
     <script src="~/js/charts.js" asp-append-version="true"></script>
     <script src="~/js/recipient-picker.js" asp-append-version="true"></script>
-    <script>
-        async function getLicence(orgId) {
-            const CACHE_KEY = 'cirrova_licence';
-            const TTL = 5 * 60 * 1000;
-            try {
-                const cached = localStorage.getItem(CACHE_KEY);
-                if (cached) {
-                    const parsed = JSON.parse(cached);
-                    if (parsed.orgId === orgId && Date.now() < parsed.expires) return parsed.data;
-                }
-                const r = await apiFetch(`/api/organisations/${orgId}/licence`);
-                if (!r.ok) return null;
-                const data = await r.json();
-                localStorage.setItem(CACHE_KEY, JSON.stringify({ orgId, data, expires: Date.now() + TTL }));
-                return data;
-            } catch {
-                return null;
-            }
-        }
-    </script>
     <script>
         // Highlight active nav link
         (function () {
@@ -319,35 +295,8 @@
                 document.getElementById('switch-org-item').classList.remove('d-none');
             }
 
-            // Apply licence-based nav and banner
             if (org && org.id) {
-                getLicence(org.id).then(licence => {
-                    if (!licence) return;
-
-                    const level = licence.licenceLevel;
-                    if (level === 'Core' || level === 'None') {
-                        document.getElementById('nav-insights-item')?.classList.add('d-none');
-                        document.getElementById('nav-anomalies-item')?.classList.add('d-none');
-                    } else {
-                        refreshNavBadges();
-                    }
-
-                    if (licence.isTrial && !licence.isExpired) {
-                        const days = licence.trialDaysRemaining;
-                        let message;
-                        if (days == null) {
-                            message = 'You are on a Cirrova trial.';
-                        } else if (days === 0) {
-                            message = 'Your Cirrova trial expires today.';
-                        } else if (days === 1) {
-                            message = 'You have 1 day remaining in your Cirrova trial.';
-                        } else {
-                            message = `You have ${days} days remaining in your Cirrova trial.`;
-                        }
-                        document.getElementById('trial-banner-message').textContent = message;
-                        document.getElementById('trial-banner').classList.remove('d-none');
-                    }
-                }).catch(() => {});
+                refreshNavBadges();
 
                 // Show credential failure banner to org owners only.
                 if (org.isOwner) {

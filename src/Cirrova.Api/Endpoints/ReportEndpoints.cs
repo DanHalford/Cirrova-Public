@@ -6,7 +6,6 @@ using Cirrova.Api.Models.Requests;
 using Cirrova.Api.Models.Responses;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 using Cirrova.Core.Models.Reporting;
 using Cirrova.Infrastructure.Reporting;
@@ -72,11 +71,6 @@ public static class ReportEndpoints
         {
             if (!await HasReportWriteAccessAsync(currentUser, orgRepo, ct))
                 return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) == LicenceEnforcementLevel.TrialGrace)
-                return Results.Problem("New reports cannot be created while your trial has expired. Please upgrade to continue.", statusCode: 402);
 
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest("Name is required.");

@@ -81,17 +81,6 @@ public interface ISnapshotRunRepository
     Task<int> DeleteAllForOrganisationAsync(Guid organisationId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Bulk-inserts a batch of runs in a single <c>SaveChanges</c> call.
-    /// Used by the demo backfill service to avoid per-row round trips.
-    /// </summary>
-    Task CreateRangeAsync(IReadOnlyList<SnapshotRun> runs, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Bulk-inserts a batch of per-subscription tracking rows in a single <c>SaveChanges</c> call.
-    /// </summary>
-    Task AddSubscriptionRangeAsync(IReadOnlyList<SnapshotRunSubscription> subscriptions, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Finds all runs still in <see cref="RunStatus.Running"/> or <see cref="RunStatus.Processing"/>
     /// state whose <see cref="SnapshotRun.StartedAt"/> is older than <paramref name="timeout"/>,
     /// marks them as <see cref="RunStatus.Failed"/>, and returns their IDs and organisation IDs

@@ -51,8 +51,6 @@ public static class AuthExtensions
             })
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
                 "ApiKey", _ => { })
-            .AddScheme<AuthenticationSchemeOptions, PlatformKeyAuthenticationHandler>(
-                "PlatformKey", _ => { })
             .AddCookie("SsoCookie", options =>
             {
                 options.Cookie.Name = ".CirrovaSSO";
@@ -78,16 +76,9 @@ public static class AuthExtensions
                 .Build();
 
             options.AddPolicy("PlatformAdmin", policy => policy
-                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme, "PlatformKey")
+                .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
-                .RequireAssertion(ctx =>
-                    ctx.User.HasClaim("platform_admin", "true") ||
-                    ctx.User.HasClaim("platform_key", "true")));
-
-            options.AddPolicy("PlatformKey", policy => policy
-                .AddAuthenticationSchemes("PlatformKey")
-                .RequireAuthenticatedUser()
-                .RequireClaim("platform_key", "true"));
+                .RequireClaim("platform_admin", "true"));
 
             options.AddPolicy("PublicApi", policy => policy
                 .AddAuthenticationSchemes("ApiKey")

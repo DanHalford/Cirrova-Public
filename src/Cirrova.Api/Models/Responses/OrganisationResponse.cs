@@ -10,7 +10,6 @@ public sealed class OrganisationResponse
     public string DefaultCurrency { get; init; } = "USD";
     public bool EnforceMfa { get; init; }
     public bool HasLogo { get; init; }
-    public string LicenceLevel { get; init; } = "None";
     public IReadOnlyList<MemberResponse> Members { get; init; } = [];
 }
 

@@ -1,6 +1,5 @@
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 
 namespace Cirrova.Api.Endpoints.Public;
@@ -72,11 +71,6 @@ internal static class PublicEventEndpoints
         {
             if (!await HasWriteAccessAsync(currentUser, orgRepo, tenantId, ct))
                 return Results.Json(new { error = "You do not have write access to this tenant." }, statusCode: 403);
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Json(new { error = "Organisation not found." }, statusCode: 500);
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) == LicenceEnforcementLevel.TrialGrace)
-                return Results.Json(new { error = "New events cannot be created while your trial has expired. Please upgrade to continue." }, statusCode: 402);
 
             if (string.IsNullOrWhiteSpace(request.Title))
                 return Results.Json(new { error = "Title is required." }, statusCode: 400);

@@ -1,6 +1,5 @@
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 
 namespace Cirrova.Api.Endpoints;
@@ -138,11 +137,6 @@ public static class TenancyEventEndpoints
         {
             if (!await HasWriteAccessAsync(currentUser, orgRepo, tenancyId, ct))
                 return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Problem("Organisation not found.", statusCode: 500);
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) == LicenceEnforcementLevel.TrialGrace)
-                return Results.Problem("New events cannot be created while your trial has expired. Please upgrade to continue.", statusCode: 402);
 
             if (string.IsNullOrWhiteSpace(request.Title))
                 return Results.BadRequest(new { error = "Title is required." });

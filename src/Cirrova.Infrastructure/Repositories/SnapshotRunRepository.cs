@@ -134,20 +134,6 @@ public class SnapshotRunRepository(CirrovaDbContext dbContext) : ISnapshotRunRep
     }
 
     /// <inheritdoc />
-    public async Task CreateRangeAsync(IReadOnlyList<SnapshotRun> runs, CancellationToken cancellationToken = default)
-    {
-        dbContext.SnapshotRuns.AddRange(runs);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task AddSubscriptionRangeAsync(IReadOnlyList<SnapshotRunSubscription> subscriptions, CancellationToken cancellationToken = default)
-    {
-        dbContext.SnapshotRunSubscriptions.AddRange(subscriptions);
-        await dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
     public async Task<int> MarkOrphanedRunsAsync(CancellationToken cancellationToken = default)
     {
         var orphans = await dbContext.SnapshotRuns

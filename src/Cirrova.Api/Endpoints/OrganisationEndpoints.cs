@@ -5,7 +5,6 @@ using System.Text;
 using Cirrova.Api.Mapping;
 using Cirrova.Api.Models.Requests;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models.Identity;
 using Cirrova.Infrastructure.Email;
 using Microsoft.Extensions.Configuration;
@@ -102,100 +101,6 @@ public static class OrganisationEndpoints
         })
         .WithName("GetOrganisation")
         .WithSummary("Get an organisation by ID");
-
-        // GET /api/organisations/{id}/licence
-        group.MapGet("/{id:guid}/licence", async (
-            Guid id,
-            IOrganisationRepository orgRepo,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            var org = await orgRepo.GetByIdAsync(id, ct);
-            if (org is null) return Results.NotFound();
-
-            if (!currentUser.IsPlatformAdmin)
-            {
-                var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-                if (membership is null) return Results.Forbid();
-            }
-
-            var now = DateTime.UtcNow;
-            var isExpired = org.SaasLicenceExpiresAt.HasValue && org.SaasLicenceExpiresAt.Value < now;
-
-            DateTime? gracePeriodEndsAt = isExpired
-                ? org.SaasIsTrial
-                    ? org.SaasLicenceExpiresAt!.Value.AddDays(7)
-                    : org.SaasLicenceExpiresAt!.Value.AddDays(30)
-                : null;
-
-            // Fall back to TrialStartedAt + 7 days if no explicit expiry is recorded
-            DateTime? effectiveTrialExpiry = org.SaasLicenceExpiresAt
-                ?? (org.SaasTrialStartedAt.HasValue ? org.SaasTrialStartedAt.Value.AddDays(7) : null);
-
-            int? trialDaysRemaining = org.SaasIsTrial && effectiveTrialExpiry.HasValue && !isExpired
-                ? Math.Max(0, (int)Math.Ceiling((effectiveTrialExpiry.Value - now).TotalDays))
-                : null;
-
-            return Results.Ok(new
-            {
-                licenceLevel       = org.SaasLicenceLevel.ToString(),
-                isTrial            = org.SaasIsTrial,
-                trialDaysRemaining,
-                licenceStartedAt   = org.SaasIsTrial ? org.SaasTrialStartedAt : null,
-                licenceExpiresAt   = org.SaasLicenceExpiresAt,
-                isExpired,
-                gracePeriodEndsAt,
-            });
-        })
-        .WithName("GetOrganisationLicence")
-        .WithSummary("Get the current licence status for an organisation");
-
-        // GET /api/organisations/{id}/upgrade-token — org owner only.
-        // Generates a short-lived signed JWT for the cirrova.io upgrade portal.
-        group.MapGet("/{id:guid}/upgrade-token", async (
-            Guid id,
-            IOrganisationRepository orgRepo,
-            ICurrentUser currentUser,
-            IConfiguration configuration,
-            CancellationToken ct) =>
-        {
-            var org = await orgRepo.GetByIdAsync(id, ct);
-            if (org is null) return Results.NotFound();
-
-            if (!currentUser.IsPlatformAdmin)
-            {
-                var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-                if (membership is null || !membership.IsOwner) return Results.Forbid();
-            }
-
-            var apiKey = configuration["Cirrova:Platform:ApiKey"];
-            if (string.IsNullOrWhiteSpace(apiKey))
-                return Results.Problem("Upgrade portal is not configured.", statusCode: 503);
-
-            var now = DateTimeOffset.UtcNow;
-
-            var key         = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(apiKey));
-            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
-            var claims = new[]
-            {
-                new Claim(JwtRegisteredClaimNames.Sub, id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64),
-            };
-
-            var token = new JwtSecurityToken(
-                claims: claims,
-                expires: now.AddSeconds(3600).UtcDateTime,
-                signingCredentials: credentials);
-
-            var tokenString = new JwtSecurityTokenHandler().WriteToken(token);
-            var websiteUrl  = (configuration["Cirrova:WebsiteUrl"] ?? "https://cirrova.io").TrimEnd('/');
-            var upgradeUrl  = $"{websiteUrl}/upgrade?token={Uri.EscapeDataString(tokenString)}";
-
-            return Results.Ok(new { token = tokenString, upgradeUrl });
-        })
-        .WithName("GetOrganisationUpgradeToken")
-        .WithSummary("Generate a short-lived upgrade token for the cirrova.io upgrade portal (org owner only)");
 
         // PATCH /api/organisations/{id}
         group.MapPatch("/{id:guid}", async (
@@ -831,9 +736,6 @@ public static class OrganisationEndpoints
 
             var org = await orgRepo.GetByIdAsync(id, ct);
             if (org is null) return Results.NotFound();
-
-            if (!OrgLicenceEntitlements.For(org).SsoAccess)
-                return Results.Problem("Entra ID SSO is not available on your current plan. Please upgrade to Control or above.", statusCode: 403);
 
             if (string.IsNullOrWhiteSpace(body.TenantId))
                 return Results.BadRequest(new { error = "TenantId is required." });

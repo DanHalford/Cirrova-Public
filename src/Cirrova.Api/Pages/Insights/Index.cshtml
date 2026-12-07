@@ -88,21 +88,6 @@ let sortState    = { field: 'estimatedMonthlySaving', desc: true };
 document.addEventListener('DOMContentLoaded', async function () {
     if (!requireAuth()) return;
 
-    const org = getCurrentOrg();
-    if (org?.id) {
-        const licence = await getLicence(org.id);
-        if (licence) {
-            if (licence.licenceLevel === 'Core' || licence.licenceLevel === 'None') {
-                showUnavailable('plan');
-                return;
-            }
-            if (licence.isExpired) {
-                showUnavailable('expired');
-                return;
-            }
-        }
-    }
-
     await Promise.all([loadTenancies(), loadSubscriptions()]);
     await Promise.all([loadSummary(), loadRecommendations()]);
 
@@ -112,30 +97,6 @@ document.addEventListener('DOMContentLoaded', async function () {
     });
     document.getElementById('filter-include-dismissed').addEventListener('change', resetAndLoad);
 });
-
-function showUnavailable(reason) {
-    document.querySelector('.filter-bar').style.display = 'none';
-    document.getElementById('summary-cards').innerHTML = '';
-    const subtitle = document.getElementById('insights-subtitle');
-    const container = document.getElementById('recommendations-container');
-    if (reason === 'plan') {
-        subtitle.textContent = 'Not available on your plan';
-        container.innerHTML = `
-            <div class="empty-state">
-                <i class="bi bi-lock"></i>
-                <p>Insights are not available on your current plan.</p>
-                <p class="text-muted" style="font-size:0.8125rem;">Upgrade to Control or above to access cost recommendations.</p>
-            </div>`;
-    } else {
-        subtitle.textContent = 'Subscription expired';
-        container.innerHTML = `
-            <div class="empty-state">
-                <i class="bi bi-calendar-x"></i>
-                <p>Insights are not available — your subscription has expired.</p>
-                <p class="text-muted" style="font-size:0.8125rem;">Please renew your licence to continue using this feature.</p>
-            </div>`;
-    }
-}
 
 async function resetAndLoad() {
     currentPage = 0;
@@ -197,8 +158,7 @@ async function loadRecommendations() {
     try {
         const r = await apiFetch('/api/recommendations?' + params.toString());
         if (!r.ok) {
-            if (r.status === 402) showUnavailable('expired');
-            else container.innerHTML = '<p class="text-danger">Failed to load recommendations.</p>';
+            container.innerHTML = '<p class="text-danger">Failed to load recommendations.</p>';
             return;
         }
         const result = await r.json();

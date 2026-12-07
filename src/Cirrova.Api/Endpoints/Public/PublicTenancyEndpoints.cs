@@ -3,7 +3,6 @@ using Cirrova.Api.Models.Requests;
 using Cirrova.Core.Collection;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 using Cirrova.Infrastructure.Auth;
 using Microsoft.AspNetCore.DataProtection;
@@ -80,20 +79,6 @@ internal static class PublicTenancyEndpoints
 
             if (string.IsNullOrWhiteSpace(body.AzureTenantId))
                 return Results.Json(new { error = "AzureTenantId is required." }, statusCode: 400);
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Json(new { error = "Organisation not found." }, statusCode: 500);
-
-            var entitlements = OrgLicenceEntitlements.For(org);
-            if (entitlements.MaxTenancies == 0)
-                return Results.Json(new { error = "Your current plan does not permit Azure tenants. Please upgrade." }, statusCode: 403);
-
-            if (entitlements.MaxTenancies is not null)
-            {
-                var existing = await orgRepo.GetTenanciesForOrgAsync(currentUser.OrganisationId, ct);
-                if (existing.Count >= entitlements.MaxTenancies)
-                    return Results.Json(new { error = $"Your plan allows a maximum of {entitlements.MaxTenancies} Azure tenants." }, statusCode: 403);
-            }
 
             var protector = dataProtectionProvider.CreateProtector(CredentialResolver.ProtectorPurpose);
             var encryptedSecret = body.ClientSecret is not null ? protector.Protect(body.ClientSecret) : null;
@@ -199,11 +184,6 @@ internal static class PublicTenancyEndpoints
             var tenancy = await tenancyRepo.GetByIdAsync(tenantId, ct);
             if (tenancy is null || tenancy.OrganisationId != currentUser.OrganisationId)
                 return Results.NotFound();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null) return Results.Json(new { error = "Organisation not found." }, statusCode: 500);
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                return Results.Json(new { error = "Data sync is not available while your subscription is expired." }, statusCode: 402);
 
             var runType = deepHistory ? RunType.DeepHistory : RunType.Standard;
 

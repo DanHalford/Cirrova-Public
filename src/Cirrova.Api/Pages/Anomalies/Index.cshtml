@@ -77,21 +77,6 @@ let sortState    = { field: 'severity', desc: false };
 document.addEventListener('DOMContentLoaded', async function () {
     if (!requireAuth()) return;
 
-    const org = getCurrentOrg();
-    if (org?.id) {
-        const licence = await getLicence(org.id);
-        if (licence) {
-            if (licence.licenceLevel === 'Core' || licence.licenceLevel === 'None') {
-                showUnavailable('plan');
-                return;
-            }
-            if (licence.isExpired) {
-                showUnavailable('expired');
-                return;
-            }
-        }
-    }
-
     await Promise.all([loadTenancies(), loadSubscriptions()]);
     await Promise.all([loadSummary(), loadAnomalies()]);
 
@@ -99,30 +84,6 @@ document.addEventListener('DOMContentLoaded', async function () {
         document.getElementById(id).addEventListener('change', resetAndLoad);
     });
 });
-
-function showUnavailable(reason) {
-    document.querySelector('.filter-bar').style.display = 'none';
-    document.getElementById('summary-cards').innerHTML = '';
-    const subtitle = document.getElementById('anomalies-subtitle');
-    const container = document.getElementById('anomalies-container');
-    if (reason === 'plan') {
-        subtitle.textContent = 'Not available on your plan';
-        container.innerHTML = `
-            <div class="empty-state">
-                <i class="bi bi-lock"></i>
-                <p>Cost Anomalies are not available on your current plan.</p>
-                <p class="text-muted" style="font-size:0.8125rem;">Upgrade to Control or above to access anomaly detection.</p>
-            </div>`;
-    } else {
-        subtitle.textContent = 'Subscription expired';
-        container.innerHTML = `
-            <div class="empty-state">
-                <i class="bi bi-calendar-x"></i>
-                <p>Cost Anomalies are not available — your subscription has expired.</p>
-                <p class="text-muted" style="font-size:0.8125rem;">Please renew your licence to continue using this feature.</p>
-            </div>`;
-    }
-}
 
 async function resetAndLoad() {
     currentPage = 0;
@@ -184,8 +145,7 @@ async function loadAnomalies() {
     try {
         const r = await apiFetch('/api/anomalies?' + params.toString());
         if (!r.ok) {
-            if (r.status === 402) showUnavailable('expired');
-            else container.innerHTML = '<p class="text-danger">Failed to load anomalies.</p>';
+            container.innerHTML = '<p class="text-danger">Failed to load anomalies.</p>';
             return;
         }
         const result = await r.json();

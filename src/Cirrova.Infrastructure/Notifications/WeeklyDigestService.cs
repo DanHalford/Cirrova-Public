@@ -3,7 +3,6 @@ using System.Net;
 using System.Text;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 using Cirrova.Core.Models.Identity;
 using Cirrova.Infrastructure.Email;
@@ -119,11 +118,6 @@ public sealed class WeeklyDigestService(
 
             var org = membership.Organisation;
             if (org is null || !org.IsEnabled)
-                continue;
-
-            // Mirrors the in-app gate on the insight and anomaly endpoints: no data is
-            // served, and none is mailed, while the licence is outside its active window.
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
                 continue;
 
             var allowedTenancyIds = await GetAllowedTenancyIdsAsync(user.Id, membership, ct);

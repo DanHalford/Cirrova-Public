@@ -50,7 +50,7 @@ public class TenancyRepository(CirrovaDbContext dbContext) : ITenancyRepository
     public async Task<IReadOnlyList<AzureTenancy>> GetAllEnabledAsync(CancellationToken cancellationToken = default)
     {
         return await dbContext.AzureTenancies
-            .Where(t => t.IsEnabled && !t.Organisation.IsDemo)
+            .Where(t => t.IsEnabled)
             .Include(t => t.Credentials)
             .OrderBy(t => t.Name)
             .ToListAsync(cancellationToken);

@@ -28,7 +28,6 @@ function clearAuth() {
     localStorage.removeItem('cirrova_org');
     localStorage.removeItem('cirrova_expires');
     localStorage.removeItem('cirrova_orgs');
-    localStorage.removeItem('cirrova_licence');
 }
 
 function isAuthenticated() {

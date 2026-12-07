@@ -3,7 +3,6 @@ using Azure.Identity;
 using Cirrova.Core.Interfaces;
 using Cirrova.Infrastructure.Adx;
 using Cirrova.Infrastructure.Auth;
-using Cirrova.Infrastructure.Licensing;
 using Cirrova.Infrastructure.Collection;
 using Cirrova.Infrastructure.Data;
 using Cirrova.Infrastructure.Email;
@@ -136,11 +135,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuditLogger, AuditLogger>();
 
         // -----------------------------------------------------------------------
-        // Licensing
-        // -----------------------------------------------------------------------
-        services.AddSingleton<ILicenceService, LicenceService>();
-
-        // -----------------------------------------------------------------------
         // Auth services
         // -----------------------------------------------------------------------
         services.AddScoped<ITokenService, JwtTokenService>();
@@ -241,10 +235,7 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton<ICollectionQueue, CollectionQueue>();
         services.AddSingleton<IPostProcessingQueue, PostProcessingQueue>();
-        services.AddScoped<AzureCollectionService>();
-        services.AddScoped<Demo.DemoCollectionService>();
-        services.AddScoped<Demo.DemoBackfillService>();
-        services.AddScoped<ICollectionService, Collection.RoutingCollectionService>();
+        services.AddScoped<ICollectionService, AzureCollectionService>();
         services.AddScoped<IRecommendationEvaluator, RecommendationEvaluator>();
         services.AddScoped<ICostAnomalyDetector, CostAnomalyDetector>();
         services.AddScoped<IBudgetAlertService, BudgetAlertService>();

@@ -1,7 +1,6 @@
 using Cirrova.Core.Collection;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 using Cirrova.Core.Models.Identity;
 
@@ -64,9 +63,7 @@ public sealed class ScheduledCollectionBackgroundService(
             var now           = DateTime.UtcNow;
             var minuteOfDay   = (int)now.TimeOfDay.TotalMinutes;
 
-            // Demo orgs use synthetic data and don't require a real Azure tenancy, so they
-            // bypass the tenancy check and are scheduled unconditionally (subject to licence).
-            foreach (var org in orgs.Where(o => o.IsEnabled && (o.IsDemo || enabledTenancyOrgIds.Contains(o.Id))))
+            foreach (var org in orgs.Where(o => o.IsEnabled && enabledTenancyOrgIds.Contains(o.Id)))
             {
                 var intervalMinutes = org.ScheduleIntervalHours * 60;
                 if (intervalMinutes <= 0)
@@ -75,15 +72,6 @@ public sealed class ScheduledCollectionBackgroundService(
                 // An org is due when the current minute-of-day, modulo the interval, equals its offset.
                 if (minuteOfDay % intervalMinutes != org.ScheduleOffsetMinutes)
                     continue;
-
-                // Skip orgs whose licence has expired — syncs are blocked during and after grace.
-                if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                {
-                    logger.LogDebug(
-                        "Skipping scheduled collection for org {OrgId} ({OrgName}) — licence not active",
-                        org.Id, org.Name);
-                    continue;
-                }
 
                 await TriggerRunForOrgAsync(org, runRepo, ct);
             }

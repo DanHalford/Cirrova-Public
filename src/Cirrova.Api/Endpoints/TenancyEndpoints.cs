@@ -3,7 +3,6 @@ using Cirrova.Api.Models.Requests;
 using Cirrova.Core.Collection;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 using Cirrova.Core.Models.Identity;
 using Cirrova.Infrastructure.Auth;
@@ -61,23 +60,6 @@ public static class TenancyEndpoints
             if (string.IsNullOrWhiteSpace(body.AzureTenantId))
                 return Results.BadRequest("AzureTenantId is required.");
 
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null)
-                return Results.Problem("Organisation not found.", statusCode: 500);
-
-            var entitlements = OrgLicenceEntitlements.For(org);
-            if (entitlements.MaxTenancies == 0)
-                return Results.Problem("Your current plan does not permit Azure tenancies. Please upgrade to add a tenancy.", statusCode: 403);
-
-            if (entitlements.MaxTenancies is not null)
-            {
-                var existing = await orgRepo.GetTenanciesForOrgAsync(currentUser.OrganisationId, ct);
-                if (existing.Count >= entitlements.MaxTenancies)
-                    return Results.Problem(
-                        $"Your plan allows a maximum of {entitlements.MaxTenancies} Azure {(entitlements.MaxTenancies == 1 ? "tenancy" : "tenancies")}. Please upgrade to add more.",
-                        statusCode: 403);
-            }
-
             var protector = dataProtectionProvider.CreateProtector(CredentialResolver.ProtectorPurpose);
             var encryptedSecret = body.ClientSecret is not null
                 ? protector.Protect(body.ClientSecret)
@@ -129,45 +111,42 @@ public static class TenancyEndpoints
                 await beaconWebhook.SendAzureTenantConnectedAsync(orgId, azureTenantId, subscriptionCount, CancellationToken.None);
             });
 
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) == LicenceEnforcementLevel.Active)
-            {
-                // Enqueue three sequential 30-day windows covering the last 90 days.
-                // ScheduledAfter ensures the first run doesn't start until the tenancy's
-                // Azure subscription discovery has had time to settle (60 s grace period).
-                // Subsequent windows are staggered so each starts after the previous one
-                // is expected to have finished. They cover different date ranges and can
-                // safely overlap, but sequential order avoids resource contention.
-                var startAfter = DateTime.UtcNow.AddSeconds(60);
-                int[] offsets = [0, 30, 60];
+            // Enqueue three sequential 30-day windows covering the last 90 days.
+            // ScheduledAfter ensures the first run doesn't start until the tenancy's
+            // Azure subscription discovery has had time to settle (60 s grace period).
+            // Subsequent windows are staggered so each starts after the previous one
+            // is expected to have finished. They cover different date ranges and can
+            // safely overlap, but sequential order avoids resource contention.
+            var startAfter = DateTime.UtcNow.AddSeconds(60);
+            int[] offsets = [0, 30, 60];
 
-                foreach (var offsetDays in offsets)
+            foreach (var offsetDays in offsets)
+            {
+                var run = new SnapshotRun
                 {
-                    var run = new SnapshotRun
-                    {
-                        Id                 = Guid.NewGuid(),
-                        OrganisationId     = currentUser.OrganisationId,
-                        TenancyId          = created.Id,
-                        StartedAt          = DateTime.UtcNow,
-                        Status             = RunStatus.Pending,
-                        TriggerSource      = TriggerSource.Automatic,
-                        RunType            = RunType.DeepHistory,
-                        ResourcesCollected = 0,
-                        CostRowsCollected  = 0,
-                        Subscriptions      = []
-                    };
-                    await runRepo.CreateAsync(run, ct);
-                    await queue.EnqueueAsync(new CollectionRequest
-                    {
-                        RunId                = run.Id,
-                        OrganisationId       = currentUser.OrganisationId,
-                        TenancyId            = created.Id,
-                        TriggerSource        = TriggerSource.Automatic,
-                        RunType              = RunType.DeepHistory,
-                        CostWindowOffsetDays = offsetDays,
-                        ScheduledAfter       = startAfter,
-                    }, ct);
-                    auditLogger.SnapshotRunTriggered(run.Id, "Automatic (tenancy created)", created.Name, currentUser.OrganisationId);
-                }
+                    Id                 = Guid.NewGuid(),
+                    OrganisationId     = currentUser.OrganisationId,
+                    TenancyId          = created.Id,
+                    StartedAt          = DateTime.UtcNow,
+                    Status             = RunStatus.Pending,
+                    TriggerSource      = TriggerSource.Automatic,
+                    RunType            = RunType.DeepHistory,
+                    ResourcesCollected = 0,
+                    CostRowsCollected  = 0,
+                    Subscriptions      = []
+                };
+                await runRepo.CreateAsync(run, ct);
+                await queue.EnqueueAsync(new CollectionRequest
+                {
+                    RunId                = run.Id,
+                    OrganisationId       = currentUser.OrganisationId,
+                    TenancyId            = created.Id,
+                    TriggerSource        = TriggerSource.Automatic,
+                    RunType              = RunType.DeepHistory,
+                    CostWindowOffsetDays = offsetDays,
+                    ScheduledAfter       = startAfter,
+                }, ct);
+                auditLogger.SnapshotRunTriggered(run.Id, "Automatic (tenancy created)", created.Name, currentUser.OrganisationId);
             }
 
             return Results.CreatedAtRoute(
@@ -271,21 +250,11 @@ public static class TenancyEndpoints
 
             if (body.ClearTeamsWebhookUrl) existing.TeamsWebhookUrl = null;
             else if (body.TeamsWebhookUrl is not null)
-            {
-                var tenancyOrg = await orgRepo.GetByIdAsync(existing.OrganisationId, ct);
-                if (tenancyOrg is null || !OrgLicenceEntitlements.For(tenancyOrg).TeamsNotifications)
-                    return Results.Problem("Teams webhook notifications require a Control or Enterprise licence.", statusCode: 403);
                 existing.TeamsWebhookUrl = body.TeamsWebhookUrl;
-            }
 
             if (body.ClearSlackWebhookUrl) existing.SlackWebhookUrl = null;
             else if (body.SlackWebhookUrl is not null)
-            {
-                var tenancyOrg = await orgRepo.GetByIdAsync(existing.OrganisationId, ct);
-                if (tenancyOrg is null || !OrgLicenceEntitlements.For(tenancyOrg).SlackNotifications)
-                    return Results.Problem("Slack webhook notifications require a Control or Enterprise licence.", statusCode: 403);
                 existing.SlackWebhookUrl = body.SlackWebhookUrl;
-            }
 
             // If replacing credentials, validate first and reset health state in the same save.
             if (body.CredentialType.HasValue)
@@ -360,10 +329,6 @@ public static class TenancyEndpoints
             if (string.IsNullOrWhiteSpace(webhookUrl))
                 return Results.BadRequest("No Teams webhook URL is configured for this tenancy.");
 
-            var org = await orgRepo.GetByIdAsync(tenancy.OrganisationId, ct);
-            if (org is null || !OrgLicenceEntitlements.For(org).TeamsNotifications)
-                return Results.Problem("Teams webhook notifications require a Control or Enterprise licence.", statusCode: 403);
-
             var success = await teamsService.SendTestAsync(webhookUrl, tenancy.Name, ct);
             return success
                 ? Results.Ok(new { message = "Test notification sent successfully." })
@@ -396,10 +361,6 @@ public static class TenancyEndpoints
 
             if (string.IsNullOrWhiteSpace(webhookUrl))
                 return Results.BadRequest("No Slack webhook URL is configured for this tenancy.");
-
-            var org = await orgRepo.GetByIdAsync(tenancy.OrganisationId, ct);
-            if (org is null || !OrgLicenceEntitlements.For(org).SlackNotifications)
-                return Results.Problem("Slack webhook notifications require a Control or Enterprise licence.", statusCode: 403);
 
             var success = await slackService.SendTestAsync(webhookUrl, tenancy.Name, ct);
             return success
@@ -455,15 +416,6 @@ public static class TenancyEndpoints
             // A tenancy is only ever visible to its own organisation.
             if (tenancy is null || tenancy.OrganisationId != currentUser.OrganisationId)
                 return Results.NotFound();
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null)
-                return Results.Problem("Organisation not found.", statusCode: 500);
-
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                return Results.Problem(
-                    "Data sync is not available while your subscription is expired.",
-                    statusCode: 402);
 
             int[] offsets = [0, 30, 60];
             var runIds = new List<Guid>();

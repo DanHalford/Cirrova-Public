@@ -8,7 +8,6 @@ using Cirrova.Api.Mapping;
 using Cirrova.Api.Models.Requests;
 using Cirrova.Api.Models.Responses;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Configuration;
@@ -300,13 +299,6 @@ public static class AuthEndpoints
         {
             if (string.IsNullOrWhiteSpace(body.Name))
                 return Results.BadRequest(new { error = "Name is required." });
-
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null)
-                return Results.Problem("Organisation not found.", statusCode: 500);
-
-            if (!OrgLicenceEntitlements.For(org).ApiAccess)
-                return Results.Problem("API key access is not available on your current plan. Please upgrade to Control or above.", statusCode: 403);
 
             var keyBytes = RandomNumberGenerator.GetBytes(32);
             var rawKey = $"cirr_{Convert.ToBase64String(keyBytes).Replace('+', '-').Replace('/', '_').TrimEnd('=')}";

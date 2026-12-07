@@ -3,7 +3,6 @@ using Cirrova.Api.Models.Requests;
 using Cirrova.Core.Collection;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 using Cirrova.Core.Models;
 using Microsoft.AspNetCore.Mvc;
 
@@ -27,15 +26,6 @@ public static class RunEndpoints
             ICurrentUser currentUser,
             CancellationToken ct) =>
         {
-            var org = await orgRepo.GetByIdAsync(currentUser.OrganisationId, ct);
-            if (org is null)
-                return Results.Problem("Organisation not found.", statusCode: 500);
-
-            if (OrgLicenceEntitlements.GetEnforcementLevel(org) != LicenceEnforcementLevel.Active)
-                return Results.Problem(
-                    "Data sync is not available while your subscription is expired. Please renew to trigger collection runs.",
-                    statusCode: 402);
-
             var runType = body?.RunType ?? Core.Enums.RunType.Standard;
 
             var run = new SnapshotRun

@@ -1,5 +1,4 @@
 using Cirrova.Core.Interfaces;
-using Cirrova.Core.Licensing;
 
 namespace Cirrova.Api.Endpoints.Public;
 
@@ -23,14 +22,11 @@ internal static class PublicOrganisationEndpoints
             {
                 id            = org.Id,
                 name          = org.Name,
-                plan          = org.SaasLicenceLevel.ToString(),
-                isTrial       = org.SaasIsTrial,
                 tenancyCount  = tenancies.Count,
-                maxTenancies  = OrgLicenceEntitlements.For(org).MaxTenancies,
             });
         })
         .WithName("PublicGetOrganisation")
-        .WithSummary("Returns the authenticated organisation's name, plan, and tenancy count.");
+        .WithSummary("Returns the authenticated organisation's name and tenancy count.");
 
         return v1;
     }
