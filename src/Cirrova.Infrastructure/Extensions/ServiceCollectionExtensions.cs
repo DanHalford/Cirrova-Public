@@ -94,20 +94,24 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ITotpService, TotpService>();
 
         // -----------------------------------------------------------------------
-        // Email (Exchange Online via Microsoft Graph)
+        // Email (SMTP, or Exchange Online via Microsoft Graph; off when neither is configured)
         // -----------------------------------------------------------------------
-        var emailOptions = configuration.GetSection(EmailOptions.SectionName).Get<EmailOptions>();
-        if (emailOptions is not null &&
-            !string.IsNullOrWhiteSpace(emailOptions.TenantId) &&
-            !string.IsNullOrWhiteSpace(emailOptions.ClientId) &&
-            !string.IsNullOrWhiteSpace(emailOptions.ClientSecret))
+        var emailOptions = EmailOptions.FromConfiguration(configuration);
+        services.AddSingleton(emailOptions);
+        switch (emailOptions.ResolvedProvider)
         {
-            services.AddSingleton(emailOptions);
-            services.AddSingleton<IEmailService, GraphEmailService>();
-        }
-        else
-        {
-            services.AddSingleton<IEmailService, NullEmailService>();
+            case EmailProvider.Smtp:
+                services.AddSingleton<IEmailService, SmtpEmailService>();
+                services.AddSingleton(new EmailServiceInfo(EmailProvider.Smtp, $"{emailOptions.Smtp.Host}:{emailOptions.Smtp.Port}"));
+                break;
+            case EmailProvider.Graph:
+                services.AddSingleton<IEmailService, GraphEmailService>();
+                services.AddSingleton(new EmailServiceInfo(EmailProvider.Graph, $"tenant {emailOptions.TenantId}"));
+                break;
+            default:
+                services.AddSingleton<IEmailService, NullEmailService>();
+                services.AddSingleton(new EmailServiceInfo(EmailProvider.None, null));
+                break;
         }
 
         // -----------------------------------------------------------------------
@@ -145,14 +149,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAlertDispatcher, AlertDispatcher>();
 
         // -----------------------------------------------------------------------
-        // Blob storage (report CSV files)
+        // Report file storage (local disk by default, Azure Blob Storage optional)
         // -----------------------------------------------------------------------
-        var storageOptions = configuration.GetSection(StorageOptions.SectionName).Get<StorageOptions>();
-        if (storageOptions is not null)
-        {
-            services.AddSingleton(storageOptions);
-            services.AddSingleton<IReportStorageService, ReportStorageService>();
-        }
+        var storageOptions = StorageOptions.FromConfiguration(configuration);
+        services.AddSingleton(storageOptions);
+        if (storageOptions.UseBlobStorage)
+            services.AddSingleton<IReportStorageService, BlobReportStorageService>();
+        else
+            services.AddSingleton<IReportStorageService, LocalReportStorageService>();
 
         // -----------------------------------------------------------------------
         // Reporting pipeline

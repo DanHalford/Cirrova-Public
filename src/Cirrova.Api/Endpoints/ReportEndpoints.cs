@@ -266,10 +266,10 @@ public static class ReportEndpoints
         .WithSummary("Get a specific report run");
 
         // -----------------------------------------------------------------------
-        // GET /api/reports/{id}/runs/{runId}/download
-        // Returns a short-lived SAS URL to download the CSV result.
+        // GET /api/reports/{id}/runs/{runId}/download/csv
+        // Streams the run's CSV result.
         // -----------------------------------------------------------------------
-        group.MapGet("/{id:guid}/runs/{runId:guid}/download", async (
+        group.MapGet("/{id:guid}/runs/{runId:guid}/download/csv", async (
             Guid id,
             Guid runId,
             IReportRepository repo,
@@ -285,11 +285,11 @@ public static class ReportEndpoints
                 return Results.BadRequest("This run does not have a result file.");
 
             var fileName = SanitiseFileName(run.Report.Name, run.CompletedAt ?? run.QueuedAt, "csv");
-            var sasUri   = await storageService.GenerateDownloadUriAsync(run.BlobPath, fileName, ct);
-            return Results.Ok(new { url = sasUri.ToString() });
+            var stream   = await storageService.OpenReadAsync(run.BlobPath, ct);
+            return Results.File(stream, "text/csv", fileName);
         })
         .WithName("DownloadReportRun")
-        .WithSummary("Returns a short-lived SAS download URL for the run's CSV result");
+        .WithSummary("Download the run's CSV result");
 
         // -----------------------------------------------------------------------
         // GET /api/reports/{id}/runs/{runId}/download/pdf

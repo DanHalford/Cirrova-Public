@@ -4,6 +4,7 @@ using Cirrova.Core.Models.Identity;
 using Cirrova.Core.Models.Resources;
 using Cirrova.Core.Models.Tagging;
 using Cirrova.Infrastructure.Data.Configurations;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cirrova.Infrastructure.Data;
@@ -12,8 +13,11 @@ namespace Cirrova.Infrastructure.Data;
 /// Primary EF Core database context for the Cirrova application.
 /// Uses Table-per-Concrete-Type (TPC) mapping for the resource hierarchy.
 /// </summary>
-public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbContext(options)
+public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
+    /// <summary>ASP.NET Core data-protection key ring (cookie, antiforgery and TOTP-secret encryption keys).</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
     // -------------------------------------------------------------------------
     // Identity
     // -------------------------------------------------------------------------

@@ -21,8 +21,8 @@
 
         <div id="email-service-warning" class="alert alert-warning d-none">
             <strong>Email service not configured.</strong>
-            The Cirrova email service credentials (<code>Cirrova:Email</code>) have not been set on this instance.
-            Outbound emails are currently disabled.
+            No mail transport is set for this instance. Set <code>Cirrova:Email:Smtp:Host</code> (or the
+            Microsoft Graph settings under <code>Cirrova:Email</code>). Outbound emails are currently disabled.
         </div>
 
         <div class="row">
@@ -36,8 +36,9 @@
                         <p class="text-muted mb-3" style="font-size:0.875rem;">
                             These details appear in the <em>From</em> field of all emails sent by this Cirrova instance —
                             invitations, password resets, budget alerts, and report notifications.
-                            The sender address must be a licensed Exchange Online mailbox that the
-                            Cirrova app registration has <code>Mail.Send</code> access to.
+                            <span id="sender-hint-smtp">The SMTP relay must accept mail from this address.</span>
+                            <span id="sender-hint-graph" class="d-none">The sender address must be an Exchange Online
+                            mailbox that the Cirrova app registration has <code>Mail.Send</code> access to.</span>
                         </p>
 
                         <div class="mb-3">
@@ -85,6 +86,11 @@ document.addEventListener('DOMContentLoaded', async function () {
 
         document.getElementById('email-sender-address').value = settings.emailSenderAddress || '';
         document.getElementById('email-sender-name').value    = settings.emailSenderDisplayName || '';
+
+        if (settings.emailProvider === 'Graph') {
+            document.getElementById('sender-hint-smtp').classList.add('d-none');
+            document.getElementById('sender-hint-graph').classList.remove('d-none');
+        }
 
         if (!settings.isEmailServiceConfigured) {
             document.getElementById('email-service-warning').classList.remove('d-none');

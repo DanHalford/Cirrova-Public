@@ -7,6 +7,7 @@ using Microsoft.Graph.Users.Item.SendMail;
 
 namespace Cirrova.Infrastructure.Email;
 
+/// <summary>Sends email from an Exchange Online mailbox through Microsoft Graph (<c>Mail.Send</c> application permission).</summary>
 public class GraphEmailService : IEmailService
 {
     private readonly GraphServiceClient _graphClient;

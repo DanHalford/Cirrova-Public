@@ -32,4 +32,9 @@
     <ProjectReference Include="..\..\src\Cirrova.Infrastructure\Cirrova.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Email templates ship with the Api project; EmailTemplateRenderer reads them from the output folder. -->
+    <Content Include="..\..\src\Cirrova.Api\EmailTemplates\**" Link="EmailTemplates\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

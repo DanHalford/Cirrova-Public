@@ -107,12 +107,11 @@ internal static class PublicReportEndpoints
                 return Results.Json(new { error = "This run does not have a result file." }, statusCode: 400);
 
             var fileName = SanitiseFileName(run.Report.Name, run.CompletedAt ?? run.QueuedAt, "csv");
-            var sasUri = await storageService.GenerateDownloadUriAsync(run.BlobPath, fileName, ct);
-
-            return Results.Redirect(sasUri.ToString());
+            var stream = await storageService.OpenReadAsync(run.BlobPath, ct);
+            return Results.File(stream, "text/csv", fileName);
         })
         .WithName("PublicDownloadReportRunCsv")
-        .WithSummary("Download report run as CSV. Redirects to a short-lived SAS URL.");
+        .WithSummary("Download report run as CSV.");
 
         // GET /api/public/v1/reports/{reportId}/runs/{runId}/pdf
         v1.MapGet("/reports/{reportId:guid}/runs/{runId:guid}/pdf", async (

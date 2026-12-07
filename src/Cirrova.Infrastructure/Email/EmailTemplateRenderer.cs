@@ -8,6 +8,15 @@ public static partial class EmailTemplateRenderer
     private static readonly string TemplatesPath =
         Path.Combine(AppContext.BaseDirectory, "EmailTemplates");
 
+    /// <summary>Placeholder for the base URL that template images are loaded from.</summary>
+    public const string AssetBaseUrlToken = "asset_base_url";
+
+    /// <summary>
+    /// Base URL for template images (logos), normally <c>Cirrova:Platform:AppUrl</c>: the images
+    /// are served from this install's <c>/images</c>. Set once at startup.
+    /// </summary>
+    public static string AssetBaseUrl { get; set; } = string.Empty;
+
     /// <summary>
     /// Renders an email template, substituting <c>{{Key}}</c> placeholders with HTML-encoded
     /// values from <paramref name="tokens"/>.
@@ -35,8 +44,11 @@ public static partial class EmailTemplateRenderer
                     ? raw
                     : match.Value;
 
-            return tokens.TryGetValue(key, out var value)
-                ? WebUtility.HtmlEncode(value)
+            if (tokens.TryGetValue(key, out var value))
+                return WebUtility.HtmlEncode(value);
+
+            return key == AssetBaseUrlToken
+                ? WebUtility.HtmlEncode(AssetBaseUrl)
                 : match.Value;
         });
     }

@@ -231,7 +231,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                            <i class="bi bi-table me-2"></i>View data</a></li>
                        <li><hr class="dropdown-divider"></li>
                        <li><a class="dropdown-item" href="#"
-                              onclick="downloadRunCsv('${escHtml(reportId)}','${escHtml(r.id)}',event)">
+                              onclick="downloadRunFile('${escHtml(reportId)}','${escHtml(r.id)}','csv',event)">
                            <i class="bi bi-filetype-csv me-2"></i>Download CSV</a></li>
                        <li><a class="dropdown-item" href="#"
                               onclick="downloadRunFile('${escHtml(reportId)}','${escHtml(r.id)}','pdf',event)">
@@ -365,18 +365,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         return val.toLowerCase();
     }
 
-    // CSV download — returns a SAS URL, opened directly (no auth needed for blob storage)
-    window.downloadRunCsv = async function (repId, runId, e) {
-        e.preventDefault();
-        try {
-            const data = await apiGet(`/api/reports/${repId}/runs/${runId}/download`);
-            window.open(data.url, '_blank', 'noopener');
-        } catch {
-            showToast('Failed to generate download link', 'error');
-        }
-    };
-
-    // PDF / Excel download — streamed from the API with auth, saved via blob URL
+    // CSV / PDF / Excel download — streamed from the API with auth, saved via blob URL
     window.downloadRunFile = async function (repId, runId, format, e) {
         e.preventDefault();
         showToast(`Generating ${format.toUpperCase()}…`, 'info', 8000);

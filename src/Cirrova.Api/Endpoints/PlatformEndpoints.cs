@@ -29,7 +29,7 @@ public static class PlatformEndpoints
         // Returns the platform-level email sender configuration.
         group.MapGet("/email", async (
             IPlatformSettingsRepository platformSettingsRepo,
-            [Microsoft.AspNetCore.Mvc.FromServices] EmailOptions? emailOptions,
+            EmailServiceInfo emailInfo,
             CancellationToken ct) =>
         {
             var settings = await platformSettingsRepo.GetAsync(ct);
@@ -37,7 +37,8 @@ public static class PlatformEndpoints
             {
                 settings.EmailSenderAddress,
                 settings.EmailSenderDisplayName,
-                IsEmailServiceConfigured = emailOptions is not null,
+                IsEmailServiceConfigured = emailInfo.IsConfigured,
+                EmailProvider = emailInfo.Provider.ToString(),
             });
         })
         .WithName("GetPlatformEmailSettings")
@@ -79,7 +80,8 @@ public static class PlatformEndpoints
             IPlatformSettingsRepository platformSettingsRepo,
             ICurrentUser currentUser,
             IUserRepository userRepo,
-            IEmailService? emailService,
+            IEmailService emailService,
+            EmailServiceInfo emailInfo,
             CancellationToken ct) =>
         {
             var settings = await platformSettingsRepo.GetAsync(ct);
@@ -87,9 +89,9 @@ public static class PlatformEndpoints
             if (string.IsNullOrWhiteSpace(settings.EmailSenderAddress))
                 return Results.BadRequest(new { error = "No sender address has been configured." });
 
-            if (emailService is null)
+            if (!emailInfo.IsConfigured)
                 return Results.Problem(
-                    detail: "The email service is not configured. Ensure Cirrova:Email settings are populated.",
+                    detail: "Email is not configured. Set Cirrova:Email:Smtp:Host (or the Graph settings).",
                     statusCode: 503);
 
             var user = await userRepo.GetByIdAsync(currentUser.UserId, ct);
@@ -183,6 +185,8 @@ public static class PlatformEndpoints
             CirrovaDbContext db,
             IResourceMetricDataPointRepository metricRepo,
             TimeSeriesOptions timeSeriesOptions,
+            StorageOptions storageOptions,
+            EmailServiceInfo emailInfo,
             CancellationToken ct) =>
         {
             string? dbServer = null, dbName = null;
@@ -197,9 +201,8 @@ public static class PlatformEndpoints
                 // Malformed connection string: show nothing rather than fail the page.
             }
 
-            var storageConnStr = configuration["Cirrova:Storage:ConnectionString"] ?? "";
             string? storageAccount = null, storageBlobEndpoint = null;
-            var storageParts = storageConnStr
+            var storageParts = (storageOptions.ConnectionString ?? "")
                 .Split(';', StringSplitOptions.RemoveEmptyEntries)
                 .Select(p => p.Split('=', 2))
                 .Where(p => p.Length == 2)
@@ -235,9 +238,11 @@ public static class PlatformEndpoints
                 dbStats  = new { costDataPoints = costDataPointCount, metricDataPoints = metricDataPointCount },
                 keyVault = new { uri = configuration["KeyVaultUri"] },
                 timeSeries = new { timescaleVersion, metricRetentionDays = timeSeriesOptions.MetricRetentionDays, logRetentionDays = timeSeriesOptions.LogRetentionDays },
-                storage  = new { accountName = storageAccount, blobEndpoint = storageBlobEndpoint, containerName = configuration["Cirrova:Storage:ContainerName"] },
+                storage  = storageOptions.UseBlobStorage
+                    ? new { type = "Azure Blob Storage", location = storageBlobEndpoint ?? storageAccount, containerName = (string?)storageOptions.ContainerName }
+                    : new { type = "Local disk", location = (string?)storageOptions.ResolvedLocalPath, containerName = (string?)null },
                 identity = new { managedIdentityClientId = configuration["ManagedIdentityClientId"] },
-                email    = new { tenantId = configuration["Cirrova:Email:TenantId"], clientId = configuration["Cirrova:Email:ClientId"] },
+                email    = new { provider = emailInfo.IsConfigured ? emailInfo.Provider.ToString() : null, detail = emailInfo.Detail },
                 collection = new { currencyCode = configuration["Cirrova:Collection:CurrencyCode"], maxConcurrentSubscriptions = configuration["Cirrova:Collection:MaxConcurrentSubscriptions"] }
             });
         })
@@ -266,16 +271,25 @@ public static class PlatformEndpoints
 
         // POST /api/admin/platform/infrastructure/test/storage
         group.MapPost("/infrastructure/test/storage", async (
-            [FromServices] StorageOptions? storageOptions,
+            StorageOptions storageOptions,
             CancellationToken ct) =>
         {
-            if (storageOptions is null || string.IsNullOrWhiteSpace(storageOptions.ConnectionString))
-                return Results.Problem(detail: "Blob Storage is not configured.", statusCode: 503);
-
             try
             {
-                var client = new BlobServiceClient(storageOptions.ConnectionString);
-                await client.GetPropertiesAsync(ct);
+                if (storageOptions.UseBlobStorage)
+                {
+                    var client = new BlobServiceClient(storageOptions.ConnectionString);
+                    await client.GetPropertiesAsync(ct);
+                }
+                else
+                {
+                    // Prove the folder is writable: create, then remove, a probe file.
+                    var root = storageOptions.ResolvedLocalPath;
+                    Directory.CreateDirectory(root);
+                    var probe = Path.Combine(root, $".write-test-{Guid.NewGuid():N}");
+                    await File.WriteAllTextAsync(probe, "ok", ct);
+                    File.Delete(probe);
+                }
                 return Results.NoContent();
             }
             catch (Exception ex)
@@ -284,7 +298,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("TestStorageConnection")
-        .WithSummary("Admin: test connectivity to Azure Blob Storage");
+        .WithSummary("Admin: test that report storage (local folder or Blob Storage) is writable or reachable");
 
         // POST /api/admin/platform/infrastructure/test/keyvault
         group.MapPost("/infrastructure/test/keyvault", async (

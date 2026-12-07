@@ -43,19 +43,16 @@ builder.Host.UseSerilog((ctx, services, loggerConfig) =>
     }
 });
 
-// Key Vault — loaded early so all subsequent config reads (database, JWT, etc.) can use its secrets.
-// Skipped in Development: appsettings.Development.json provides all local overrides, and loading
-// Key Vault last would override the local connection strings with the production ones.
-// Production: Managed Identity replaces the need for explicit credentials.
+// Azure Key Vault (optional). By default configuration comes from appsettings and environment
+// variables (e.g. Cirrova__Oidc__ClientSecret). Set KeyVaultUri to also load secrets from Key
+// Vault, authenticating with DefaultAzureCredential (managed identity when ManagedIdentityClientId
+// is set). Skipped in Development so local overrides are not replaced by production secrets.
 var keyVaultUri = builder.Configuration["KeyVaultUri"];
 if (!string.IsNullOrWhiteSpace(keyVaultUri) && !builder.Environment.IsDevelopment())
 {
     // ManagedIdentityClientId must be set as an App Setting (not sourced from Key Vault —
     // it is needed to authenticate to Key Vault in the first place).
     var managedIdentityClientId = builder.Configuration["ManagedIdentityClientId"];
-    if (string.IsNullOrWhiteSpace(managedIdentityClientId))
-        Console.Error.WriteLine("[Startup] WARNING: ManagedIdentityClientId is not set. " +
-            "Key Vault authentication will fall back to system-assigned identity or fail.");
 
     try
     {
@@ -79,6 +76,10 @@ if (!string.IsNullOrWhiteSpace(keyVaultUri) && !builder.Environment.IsDevelopmen
 
 // Infrastructure (EF Core, Azure collection, repositories)
 builder.Services.AddCirrovaInfrastructure(builder.Configuration);
+
+// Email template images are served from this install, so emails need its public URL.
+Cirrova.Infrastructure.Email.EmailTemplateRenderer.AssetBaseUrl =
+    builder.Configuration["Cirrova:Platform:AppUrl"]?.TrimEnd('/') ?? string.Empty;
 
 // Authentication + authorisation (JWT bearer + API key scheme)
 builder.Services.AddCirrovaAuth(builder.Configuration);
@@ -112,38 +113,12 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new UtcDateTimeJsonConverter());
 });
 
-// Data protection — persist keys to Azure Blob Storage so they survive restarts,
-// redeployments, and new app service instances. Keys encrypted on one instance can
-// then be decrypted on any other. Falls back to ephemeral local storage in Development.
-var dpBuilder = builder.Services.AddDataProtection()
-    .SetApplicationName("cirrova");
-
-var dpStorageConnectionString = builder.Configuration["Cirrova:Storage:ConnectionString"];
-if (!string.IsNullOrWhiteSpace(dpStorageConnectionString) && !builder.Environment.IsDevelopment())
-{
-    // appsettings.json ships a non-empty placeholder that Key Vault is expected to override.
-    // If the secret is missing (or the Key Vault load above failed) the placeholder survives,
-    // and BlobClient throws FormatException — which would otherwise kill the app at startup.
-    if (dpStorageConnectionString.StartsWith("PLACEHOLDER", StringComparison.OrdinalIgnoreCase))
-    {
-        Console.Error.WriteLine("[Startup] WARNING: Cirrova:Storage:ConnectionString is still the placeholder " +
-            "(Key Vault secret 'Cirrova--Storage--ConnectionString' missing?). Data protection keys will be " +
-            "ephemeral: sessions and antiforgery tokens will not survive a restart or scale-out.");
-    }
-    else
-    {
-        try
-        {
-            dpBuilder.PersistKeysToAzureBlobStorage(
-                new Azure.Storage.Blobs.BlobClient(dpStorageConnectionString, "data-protection-keys", "keys.xml"));
-        }
-        catch (Exception ex)
-        {
-            Console.Error.WriteLine($"[Startup] WARNING: Could not persist data protection keys to blob storage: {ex.Message}. " +
-                "Falling back to ephemeral keys.");
-        }
-    }
-}
+// Data protection — the key ring lives in the database (DataProtectionKeys table), so keys
+// survive restarts and are shared by every instance. Data encrypted on one instance (session
+// cookies, antiforgery tokens, TOTP secrets) can be decrypted on any other.
+builder.Services.AddDataProtection()
+    .SetApplicationName("cirrova")
+    .PersistKeysToDbContext<CirrovaDbContext>();
 
 // Don't advertise the server software ("Server: Kestrel").
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
@@ -207,8 +182,8 @@ var app = builder.Build();
 var criticalKeys = new[] { "Jwt:SigningKey", "ConnectionStrings:CirrovaDb" };
 var missingKeys  = criticalKeys.Where(k => string.IsNullOrWhiteSpace(app.Configuration[k])).ToList();
 if (missingKeys.Count > 0)
-    app.Logger.LogError("Startup configuration validation failed. The following keys are missing — " +
-        "Key Vault may not have loaded: {MissingKeys}", string.Join(", ", missingKeys));
+    app.Logger.LogError("Startup configuration validation failed. Required settings are missing: {MissingKeys}",
+        string.Join(", ", missingKeys));
 else
     app.Logger.LogInformation("Startup configuration validation passed. All critical keys present.");
 
