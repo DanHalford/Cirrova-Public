@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>cirrova-api</UserSecretsId>
+    <UserSecretsId>5352ea71-6696-4dfa-8c33-ff9f1b2ead66</UserSecretsId>
     <AssemblyVersion>1.0.*</AssemblyVersion>
     <Deterministic>false</Deterministic>
   </PropertyGroup>
