@@ -5,9 +5,9 @@ namespace Cirrova.Api.Json;
 
 /// <summary>
 /// Ensures all DateTime values are serialised with a UTC 'Z' suffix.
-/// EF Core returns DateTime columns from SQL Server with Kind = Unspecified,
-/// which System.Text.Json serialises without any timezone designator, causing
-/// JavaScript to misinterpret the value as local time.
+/// A DateTime with Kind = Unspecified (from a date column, a computed value or a
+/// non-EF source) would otherwise be serialised without any timezone designator,
+/// causing JavaScript to misinterpret the value as local time.
 /// </summary>
 public sealed class UtcDateTimeJsonConverter : JsonConverter<DateTime>
 {

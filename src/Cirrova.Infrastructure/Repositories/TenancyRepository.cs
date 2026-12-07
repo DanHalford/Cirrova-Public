@@ -262,95 +262,101 @@ public class TenancyRepository(CirrovaDbContext dbContext) : ITenancyRepository
             .Select(s => s.SubscriptionId)
             .ToList();
 
-        await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-        try
+        // Retries are enabled on the connection, so a user-initiated transaction must run
+        // inside the execution strategy: on a transient failure the whole unit is replayed.
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
         {
-            if (subIds.Count > 0)
-            {
-                // Collect all resource ARM IDs (including soft-deleted) to purge cost rows.
-                var armIds = await dbContext.AllResources
-                    .IgnoreQueryFilters()
-                    .Where(r => subIds.Contains(r.SubscriptionId))
-                    .Select(r => r.ArmResourceId)
-                    .Distinct()
-                    .ToListAsync(cancellationToken);
+            await using var tx = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-                if (armIds.Count > 0)
+            try
+            {
+                if (subIds.Count > 0)
                 {
-                    await dbContext.ResourceDailyCosts
-                        .Where(c => armIds.Contains(c.ResourceArmId))
+                    // Collect all resource ARM IDs (including soft-deleted) to purge cost rows.
+                    var armIds = await dbContext.AllResources
+                        .IgnoreQueryFilters()
+                        .Where(r => subIds.Contains(r.SubscriptionId))
+                        .Select(r => r.ArmResourceId)
+                        .Distinct()
+                        .ToListAsync(cancellationToken);
+
+                    if (armIds.Count > 0)
+                    {
+                        await dbContext.ResourceDailyCosts
+                            .Where(c => armIds.Contains(c.ResourceArmId))
+                            .ExecuteDeleteAsync(cancellationToken);
+                    }
+
+                    // Delete resource rows from every concrete TPC table.
+                    // ExecuteDeleteAsync does not apply global query filters, so soft-deleted
+                    // resources are included automatically.
+                    await PurgeResourcesBySubscriptionAsync(dbContext, subIds, cancellationToken);
+
+                    await dbContext.CostAnomalies
+                        .Where(a => subIds.Contains(a.SubscriptionId))
+                        .ExecuteDeleteAsync(cancellationToken);
+
+                    await dbContext.Recommendations
+                        .Where(r => subIds.Contains(r.SubscriptionId))
+                        .ExecuteDeleteAsync(cancellationToken);
+
+                }
+
+                // Tenancy-scoped budget
+                await dbContext.Budgets
+                    .Where(b => b.TenancyId == id)
+                    .ExecuteDeleteAsync(cancellationToken);
+
+                // Remove SnapshotRunSubscription entries for this tenancy's subscriptions from
+                // ALL runs. Runs may span multiple tenancies, so we only strip the relevant
+                // subscription records rather than deleting entire runs indiscriminately.
+                if (subIds.Count > 0)
+                {
+                    await dbContext.SnapshotRunSubscriptions
+                        .Where(s => subIds.Contains(s.SubscriptionId))
                         .ExecuteDeleteAsync(cancellationToken);
                 }
 
-                // Delete resource rows from every concrete TPC table.
-                // ExecuteDeleteAsync does not apply global query filters, so soft-deleted
-                // resources are included automatically.
-                await PurgeResourcesBySubscriptionAsync(dbContext, subIds, cancellationToken);
+                // For runs that were specifically associated with this tenancy (TenancyId == id):
+                //   - If they now have no remaining subscriptions, delete them entirely.
+                //   - If they still cover other tenancies' subscriptions, detach them (TenancyId = null)
+                //     so the cross-tenancy history is preserved.
+                var tenancyRunSummaries = await dbContext.SnapshotRuns
+                    .Where(r => r.TenancyId == id)
+                    .Select(r => new { r.Id, HasRemainingSubscriptions = r.Subscriptions.Any() })
+                    .ToListAsync(cancellationToken);
 
-                await dbContext.CostAnomalies
-                    .Where(a => subIds.Contains(a.SubscriptionId))
-                    .ExecuteDeleteAsync(cancellationToken);
+                var emptyRunIds = tenancyRunSummaries
+                    .Where(r => !r.HasRemainingSubscriptions)
+                    .Select(r => r.Id)
+                    .ToList();
 
-                await dbContext.Recommendations
-                    .Where(r => subIds.Contains(r.SubscriptionId))
-                    .ExecuteDeleteAsync(cancellationToken);
+                if (emptyRunIds.Count > 0)
+                {
+                    await dbContext.SnapshotRuns
+                        .Where(r => emptyRunIds.Contains(r.Id))
+                        .ExecuteDeleteAsync(cancellationToken);
+                }
 
-            }
-
-            // Tenancy-scoped budget
-            await dbContext.Budgets
-                .Where(b => b.TenancyId == id)
-                .ExecuteDeleteAsync(cancellationToken);
-
-            // Remove SnapshotRunSubscription entries for this tenancy's subscriptions from
-            // ALL runs. Runs may span multiple tenancies, so we only strip the relevant
-            // subscription records rather than deleting entire runs indiscriminately.
-            if (subIds.Count > 0)
-            {
-                await dbContext.SnapshotRunSubscriptions
-                    .Where(s => subIds.Contains(s.SubscriptionId))
-                    .ExecuteDeleteAsync(cancellationToken);
-            }
-
-            // For runs that were specifically associated with this tenancy (TenancyId == id):
-            //   - If they now have no remaining subscriptions, delete them entirely.
-            //   - If they still cover other tenancies' subscriptions, detach them (TenancyId = null)
-            //     so the cross-tenancy history is preserved.
-            var tenancyRunSummaries = await dbContext.SnapshotRuns
-                .Where(r => r.TenancyId == id)
-                .Select(r => new { r.Id, HasRemainingSubscriptions = r.Subscriptions.Any() })
-                .ToListAsync(cancellationToken);
-
-            var emptyRunIds = tenancyRunSummaries
-                .Where(r => !r.HasRemainingSubscriptions)
-                .Select(r => r.Id)
-                .ToList();
-
-            if (emptyRunIds.Count > 0)
-            {
+                // Detach any remaining runs from this tenancy before we delete it,
+                // to avoid the Restrict FK constraint blocking tenancy deletion.
                 await dbContext.SnapshotRuns
-                    .Where(r => emptyRunIds.Contains(r.Id))
-                    .ExecuteDeleteAsync(cancellationToken);
+                    .Where(r => r.TenancyId == id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.TenancyId, (Guid?)null), cancellationToken);
+
+                // Tenancy removal — CASCADE on DB handles credentials, subscriptions, memberships.
+                dbContext.AzureTenancies.Remove(tenancy);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                await tx.CommitAsync(cancellationToken);
             }
-
-            // Detach any remaining runs from this tenancy before we delete it,
-            // to avoid the Restrict FK constraint blocking tenancy deletion.
-            await dbContext.SnapshotRuns
-                .Where(r => r.TenancyId == id)
-                .ExecuteUpdateAsync(s => s.SetProperty(r => r.TenancyId, (Guid?)null), cancellationToken);
-
-            // Tenancy removal — CASCADE on DB handles credentials, subscriptions, memberships.
-            dbContext.AzureTenancies.Remove(tenancy);
-            await dbContext.SaveChangesAsync(cancellationToken);
-
-            await tx.CommitAsync(cancellationToken);
-        }
-        catch
-        {
-            await tx.RollbackAsync(cancellationToken);
-            throw;
-        }
+            catch
+            {
+                await tx.RollbackAsync(cancellationToken);
+                throw;
+            }
+        });
     }
 
     private static async Task PurgeResourcesBySubscriptionAsync(

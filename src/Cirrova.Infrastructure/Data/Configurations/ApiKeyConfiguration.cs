@@ -29,17 +29,9 @@ public class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
                .IsRequired()
                .HasMaxLength(20);
 
-        builder.Property(k => k.CreatedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(k => k.ExpiresAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(k => k.LastUsedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(k => k.RevokedAt)
-               .HasColumnType("datetime2");
 
         builder.HasOne(k => k.User)
                .WithMany(u => u.ApiKeys)

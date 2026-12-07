@@ -16,8 +16,6 @@ public class TenancyMembershipConfiguration : IEntityTypeConfiguration<TenancyMe
                .HasConversion<string>()
                .IsRequired();
 
-        builder.Property(m => m.GrantedAt)
-               .HasColumnType("datetime2");
 
         builder.HasOne(m => m.User)
                .WithMany(u => u.TenancyMemberships)

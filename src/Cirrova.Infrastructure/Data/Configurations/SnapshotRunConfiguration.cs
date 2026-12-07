@@ -50,11 +50,7 @@ public class SnapshotRunConfiguration : IEntityTypeConfiguration<SnapshotRun>
                .IsRequired()
                .HasDefaultValue(RunType.Standard);
 
-        builder.Property(r => r.StartedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(r => r.CompletedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(r => r.ErrorMessage)
                .HasMaxLength(4000);

@@ -35,7 +35,6 @@ public class AlertRuleDeliveryConfiguration : IEntityTypeConfiguration<AlertRule
                .IsRequired();
 
         builder.Property(d => d.AttemptedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
         builder.Property(d => d.ErrorMessage)

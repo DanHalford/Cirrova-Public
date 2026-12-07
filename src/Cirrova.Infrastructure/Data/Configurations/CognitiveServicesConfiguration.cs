@@ -16,14 +16,6 @@ public class CognitiveServicesConfiguration : IEntityTypeConfiguration<Cognitive
         builder.Property(c => c.PublicNetworkAccess).HasMaxLength(50);
         builder.Property(c => c.CustomSubDomainName).HasMaxLength(200);
 
-        builder.Property(c => c.TotalCallsTotal).HasColumnType("float");
-        builder.Property(c => c.SuccessfulCallsTotal).HasColumnType("float");
-        builder.Property(c => c.TotalErrorsTotal).HasColumnType("float");
-        builder.Property(c => c.BlockedCallsTotal).HasColumnType("float");
-        builder.Property(c => c.TotalTokenCallsTotal).HasColumnType("float");
-        builder.Property(c => c.LatencyAvg).HasColumnType("float");
-        builder.Property(c => c.LatencyP95).HasColumnType("float");
-        builder.Property(c => c.MetricsCollectedAt).HasColumnType("datetime2");
 
         // MetricDataPoints is transient — populated during enrichment, then extracted
         // by the collection pipeline. It is never persisted on this entity.

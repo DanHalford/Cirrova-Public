@@ -17,7 +17,7 @@ Cirrova is a self-hosted cost management and optimisation platform for Microsoft
 
 ## Project status
 
-> **Work in progress.** This repository is being converted from the former commercial Cirrova SaaS into a self-hosted open-source build. Until the conversion is complete the application still expects Azure SQL / SQL Server and Azure Data Explorer, and is not yet ready to deploy.
+> **Work in progress.** This repository is being converted from the former commercial Cirrova SaaS into a self-hosted open-source build. Until the conversion is complete the application still expects Azure Data Explorer, and is not yet ready to deploy.
 
 Planned changes:
 

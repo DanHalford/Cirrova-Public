@@ -18,8 +18,7 @@ public class TenancyWebhookConfiguration : IEntityTypeConfiguration<TenancyWebho
         builder.Property(w => w.SigningKey).IsRequired().HasMaxLength(128);
         builder.Property(w => w.EventTypesJson).HasMaxLength(500);
         builder.Property(w => w.CustomHeadersJson).HasMaxLength(4000);
-        builder.Property(w => w.CreatedAt).HasColumnType("datetime2").IsRequired();
-        builder.Property(w => w.UpdatedAt).HasColumnType("datetime2");
+        builder.Property(w => w.CreatedAt).IsRequired();
 
         builder.HasMany(w => w.Deliveries)
                .WithOne(d => d.Webhook)

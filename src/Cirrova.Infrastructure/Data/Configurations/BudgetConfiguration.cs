@@ -25,12 +25,14 @@ public class BudgetConfiguration : IEntityTypeConfiguration<Budget>
 
         builder.Property(b => b.ResourceGroupTargetsJson);
 
-        // Tag collection fields
+        // Tag collection fields — citext so they match ResourceTags case-insensitively.
         builder.Property(b => b.TagKey)
-               .HasMaxLength(256);
+               .HasMaxLength(256)
+               .HasColumnType(ResourceTagConfiguration.CaseInsensitiveText);
 
         builder.Property(b => b.TagValue)
-               .HasMaxLength(256);
+               .HasMaxLength(256)
+               .HasColumnType(ResourceTagConfiguration.CaseInsensitiveText);
 
         builder.Property(b => b.Scope)
                .HasConversion<string>()
@@ -53,11 +55,8 @@ public class BudgetConfiguration : IEntityTypeConfiguration<Budget>
                .HasMaxLength(260);
 
         builder.Property(b => b.CreatedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
-        builder.Property(b => b.UpdatedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(b => b.AlertThresholdsJson)
                .HasMaxLength(200);

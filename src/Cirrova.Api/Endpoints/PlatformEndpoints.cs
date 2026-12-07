@@ -10,6 +10,7 @@ using Cirrova.Infrastructure.Email;
 using Cirrova.Infrastructure.Reporting;
 using Kusto.Data.Common;
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Azure.Identity;
@@ -211,20 +212,16 @@ public static class PlatformEndpoints
             IResourceMetricDataPointRepository metricRepo,
             CancellationToken ct) =>
         {
-            var dbConnStr = configuration.GetConnectionString("CirrovaDb") ?? "";
             string? dbServer = null, dbName = null;
-            foreach (var part in dbConnStr.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            try
             {
-                var kv = part.Split('=', 2);
-                if (kv.Length != 2) continue;
-                var key = kv[0].Trim();
-                var val = kv[1].Trim();
-                if (key.Equals("Server", StringComparison.OrdinalIgnoreCase) ||
-                    key.Equals("Data Source", StringComparison.OrdinalIgnoreCase))
-                    dbServer = val;
-                else if (key.Equals("Database", StringComparison.OrdinalIgnoreCase) ||
-                         key.Equals("Initial Catalog", StringComparison.OrdinalIgnoreCase))
-                    dbName = val;
+                var dbConn = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("CirrovaDb") ?? "");
+                dbServer = string.IsNullOrEmpty(dbConn.Host) ? null : $"{dbConn.Host}:{dbConn.Port}";
+                dbName = dbConn.Database;
+            }
+            catch (ArgumentException)
+            {
+                // Malformed connection string: show nothing rather than fail the page.
             }
 
             var storageConnStr = configuration["Cirrova:Storage:ConnectionString"] ?? "";
@@ -283,7 +280,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("TestSqlConnection")
-        .WithSummary("Admin: test connectivity to the SQL database");
+        .WithSummary("Admin: test connectivity to the PostgreSQL database");
 
         // POST /api/admin/platform/infrastructure/test/adx
         group.MapPost("/infrastructure/test/adx", async (

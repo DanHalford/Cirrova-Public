@@ -1,19 +1,20 @@
 using Cirrova.Core.Helpers;
 using Cirrova.Core.Models.Resources;
+using Cirrova.Core.Models.Tagging;
 using Cirrova.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Cirrova.Infrastructure.Tests;
 
 /// <summary>
-/// Checks that the LINQ shapes used by tag reporting translate to SQL Server. No database is
-/// needed: <c>ToQueryString</c> only compiles the query.
+/// Checks that the LINQ shapes used by tag reporting, resource search and the cost summary
+/// translate to PostgreSQL. No database is needed: <c>ToQueryString</c> only compiles the query.
 /// </summary>
 public class TagQueryTranslationTests
 {
     private static CirrovaDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<CirrovaDbContext>()
-            .UseSqlServer("Server=.;Database=Cirrova;Trusted_Connection=true;TrustServerCertificate=true")
+            .UseNpgsql("Host=localhost;Database=cirrova;Username=cirrova;Password=cirrova")
             .Options);
 
     [Fact]
@@ -44,7 +45,7 @@ public class TagQueryTranslationTests
             .ToQueryString();
 
         Assert.Contains("NOT EXISTS", sql);
-        Assert.Contains("LIKE", sql);
+        Assert.Contains("LIKE", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public class TagQueryTranslationTests
             .ToQueryString();
 
         Assert.Contains("ResourceTypeTagSupport", sql);
-        Assert.Contains("LOWER", sql);
+        Assert.Contains("lower(", sql, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -160,5 +161,46 @@ public class TagQueryTranslationTests
             .ToQueryString();
 
         Assert.Contains("DISTINCT", sql);
+    }
+
+    [Fact]
+    public void Name_search_uses_ilike()
+    {
+        using var db = CreateContext();
+        var pattern = "%web%";
+
+        var sql = db.AllResources
+            .Where(r => EF.Functions.ILike(r.Name, pattern))
+            .Select(r => r.Name)
+            .ToQueryString();
+
+        Assert.Contains("ILIKE", sql);
+    }
+
+    [Fact]
+    public void Cost_summary_query_covers_every_resource_table()
+    {
+        using var db = CreateContext();
+
+        var sql = db.ResourceCostSummaries.Select(c => c.EstimatedMonthlyCost).ToQueryString();
+
+        Assert.Contains("\"ResourceDailyCosts\"", sql);
+        var tables = db.Model.GetEntityTypes()
+            .Where(e => !e.ClrType.IsAbstract && typeof(AzureResourceBase).IsAssignableFrom(e.ClrType))
+            .Select(e => e.GetTableName()!)
+            .ToList();
+        Assert.NotEmpty(tables);
+        foreach (var table in tables)
+            Assert.Contains($"FROM \"{table}\" WHERE \"DeletedAt\" IS NULL", sql);
+    }
+
+    [Fact]
+    public void Tag_columns_are_case_insensitive()
+    {
+        using var db = CreateContext();
+        var tag = db.Model.FindEntityType(typeof(ResourceTag))!;
+
+        Assert.Equal("citext", tag.FindProperty(nameof(ResourceTag.Key))!.GetColumnType());
+        Assert.Equal("citext", tag.FindProperty(nameof(ResourceTag.Value))!.GetColumnType());
     }
 }

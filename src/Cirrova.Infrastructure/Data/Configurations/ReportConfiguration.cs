@@ -26,16 +26,12 @@ public class ReportConfiguration : IEntityTypeConfiguration<Report>
 
         builder.Property(r => r.DefinitionJson)
                .IsRequired()
-               .HasColumnType("nvarchar(max)");
+               .HasColumnType("text");
 
         builder.Property(r => r.ScheduleJson)
-               .HasColumnType("nvarchar(max)");
+               .HasColumnType("text");
 
-        builder.Property(r => r.CreatedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(r => r.UpdatedAt)
-               .HasColumnType("datetime2");
 
         builder.HasIndex(r => r.OrganisationId);
 

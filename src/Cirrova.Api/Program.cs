@@ -48,7 +48,7 @@ builder.Host.UseSerilog((ctx, services, loggerConfig) =>
 
 // Key Vault — loaded early so all subsequent config reads (ADX, JWT, etc.) can use its secrets.
 // Skipped in Development: appsettings.Development.json provides all local overrides, and loading
-// Key Vault last would override the LocalDB connection string with the Azure SQL one.
+// Key Vault last would override the local connection strings with the production ones.
 // Production: Managed Identity replaces the need for explicit credentials.
 var keyVaultUri = builder.Configuration["KeyVaultUri"];
 if (!string.IsNullOrWhiteSpace(keyVaultUri) && !builder.Environment.IsDevelopment())

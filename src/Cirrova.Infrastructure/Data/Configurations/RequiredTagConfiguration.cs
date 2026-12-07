@@ -13,11 +13,10 @@ public class RequiredTagConfiguration : IEntityTypeConfiguration<RequiredTag>
         builder.HasKey(t => t.Id);
 
         builder.Property(t => t.Key).IsRequired().HasMaxLength(512)
-               .UseCollation(ResourceTagConfiguration.CaseInsensitiveCollation);
+               .HasColumnType(ResourceTagConfiguration.CaseInsensitiveText);
         builder.Property(t => t.Description).HasMaxLength(500);
-        builder.Property(t => t.CreatedAt).HasColumnType("datetime2");
 
-        // One row per key per organisation (case-insensitive via the column collation).
+        // One row per key per organisation (case-insensitive via the citext column).
         builder.HasIndex(t => new { t.OrganisationId, t.Key }).IsUnique();
 
         builder.HasOne<Organisation>()

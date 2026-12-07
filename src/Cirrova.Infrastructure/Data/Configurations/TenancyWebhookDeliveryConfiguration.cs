@@ -15,9 +15,8 @@ public class TenancyWebhookDeliveryConfiguration : IEntityTypeConfiguration<Tena
         builder.Property(d => d.WebhookId).IsRequired();
         builder.Property(d => d.TenancyId).IsRequired();
         builder.Property(d => d.EventType).IsRequired().HasMaxLength(100);
-        builder.Property(d => d.Payload).IsRequired().HasColumnType("nvarchar(max)");
-        builder.Property(d => d.AttemptedAt).HasColumnType("datetime2").IsRequired();
-        builder.Property(d => d.NextRetryAt).HasColumnType("datetime2");
+        builder.Property(d => d.Payload).IsRequired().HasColumnType("text");
+        builder.Property(d => d.AttemptedAt).IsRequired();
         builder.Property(d => d.Status).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(d => d.ResponseBody).HasMaxLength(1000);
         builder.Property(d => d.ErrorMessage).HasMaxLength(2000);

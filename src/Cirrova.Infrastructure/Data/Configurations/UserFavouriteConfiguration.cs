@@ -24,8 +24,6 @@ public class UserFavouriteConfiguration : IEntityTypeConfiguration<UserFavourite
         builder.Property(f => f.DisplayName)
                .HasMaxLength(500);
 
-        builder.Property(f => f.CreatedAt)
-               .HasColumnType("datetime2");
 
         builder.HasOne(f => f.User)
                .WithMany(u => u.Favourites)

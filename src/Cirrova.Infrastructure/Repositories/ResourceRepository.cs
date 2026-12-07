@@ -276,7 +276,10 @@ public class ResourceRepository(CirrovaDbContext dbContext, IMemoryCache cache, 
             query = query.Where(x => x.Resource.Location.ToLower() == filter.Location.ToLower());
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
-            query = query.Where(x => x.Resource.Name.Contains(filter.Search));
+        {
+            var pattern = LikePattern.Contains(filter.Search.Trim());
+            query = query.Where(x => EF.Functions.ILike(x.Resource.Name, pattern));
+        }
 
         if (filter.MinMonthlyCost.HasValue)
             query = query.Where(x => x.Cost != null && x.Cost.EstimatedMonthlyCost >= filter.MinMonthlyCost.Value);

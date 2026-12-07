@@ -29,11 +29,8 @@ public class AlertChannelConfiguration : IEntityTypeConfiguration<AlertChannel>
         builder.Property(c => c.ConfigJson);
 
         builder.Property(c => c.CreatedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
-        builder.Property(c => c.UpdatedAt)
-               .HasColumnType("datetime2");
 
         builder.HasIndex(c => c.OrganisationId);
     }

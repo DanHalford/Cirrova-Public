@@ -58,18 +58,13 @@ public class RecommendationConfiguration : IEntityTypeConfiguration<Recommendati
                .HasMaxLength(2000);
 
         builder.Property(r => r.DetectedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
-        builder.Property(r => r.DismissedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(r => r.ActionTaken)
                .HasConversion<string>()
                .HasMaxLength(50);
 
-        builder.Property(r => r.SnoozedUntil)
-               .HasColumnType("datetime2");
 
         // Common access patterns
         builder.HasIndex(r => r.SubscriptionId);

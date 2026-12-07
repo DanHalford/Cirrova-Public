@@ -34,10 +34,6 @@ public class AzureSubscriptionConfiguration : IEntityTypeConfiguration<AzureSubs
         builder.Property(s => s.IsEnabled)
                .IsRequired();
 
-        builder.Property(s => s.FirstSeenAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(s => s.LastSeenAt)
-               .HasColumnType("datetime2");
     }
 }

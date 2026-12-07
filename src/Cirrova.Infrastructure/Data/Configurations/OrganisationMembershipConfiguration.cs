@@ -15,8 +15,6 @@ public class OrganisationMembershipConfiguration : IEntityTypeConfiguration<Orga
         builder.Property(m => m.IsOwner)
                .IsRequired();
 
-        builder.Property(m => m.JoinedAt)
-               .HasColumnType("datetime2");
 
         builder.HasOne(m => m.User)
                .WithMany(u => u.OrganisationMemberships)

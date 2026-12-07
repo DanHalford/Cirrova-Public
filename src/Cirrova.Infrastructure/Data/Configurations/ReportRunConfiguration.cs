@@ -17,14 +17,8 @@ public class ReportRunConfiguration : IEntityTypeConfiguration<ReportRun>
                .IsRequired()
                .HasMaxLength(20);
 
-        builder.Property(r => r.QueuedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(r => r.StartedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(r => r.CompletedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(r => r.ErrorMessage)
                .HasMaxLength(2000);

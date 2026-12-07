@@ -76,8 +76,8 @@ public class TagPolicyRepository(CirrovaDbContext dbContext) : ITagPolicyReposit
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim().ToLowerInvariant();
-            query = query.Where(t => t.ArmResourceType.Contains(term));
+            var pattern = LikePattern.Contains(search.Trim());
+            query = query.Where(t => EF.Functions.ILike(t.ArmResourceType, pattern));
         }
 
         return await query.OrderBy(t => t.ArmResourceType).ToListAsync(ct);

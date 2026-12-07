@@ -42,7 +42,7 @@ public class AzureResourceBaseConfiguration : IEntityTypeConfiguration<AzureReso
         builder.Property(r => r.Location).IsRequired().HasMaxLength(100);
         // Tags live in the ResourceTags table; CollectedTags only carries them from collection to the upsert.
         builder.Ignore(r => r.CollectedTags);
-        builder.Property(r => r.Properties).HasColumnType("nvarchar(max)");
+        builder.Property(r => r.Properties).HasColumnType("text");
 
         // FirstSeenAt is set on first insert and never overwritten by subsequent upserts.
         // The SQL default ensures that any INSERT that omits the column (e.g. a code path that
@@ -50,12 +50,10 @@ public class AzureResourceBaseConfiguration : IEntityTypeConfiguration<AzureReso
         // leaving the column at the CLR default of DateTime.MinValue.
         builder.Property(r => r.FirstSeenAt)
                .IsRequired()
-               .HasDefaultValueSql("GETUTCDATE()")
+               .HasDefaultValueSql("now()")
                .Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Ignore);
 
-        builder.Property(r => r.DeletedAt).HasColumnType("datetime2");
 
-        builder.Property(r => r.ExpiresAt).HasColumnType("datetime2");
         builder.Property(r => r.ExpiryTagInvalid).IsRequired().HasDefaultValue(false);
 
         // Exclude deleted resources from all standard queries so dashboards and

@@ -14,8 +14,8 @@ public class UserPasskeyConfiguration : IEntityTypeConfiguration<UserPasskey>
         builder.Property(p => p.Id)
                .ValueGeneratedOnAdd();
 
-        // WebAuthn caps credential IDs at 1023 bytes; SQL Server's unique index key limit
-        // is 1700 bytes, so the full ID can be indexed directly.
+        // WebAuthn caps credential IDs at 1023 bytes, well within PostgreSQL's B-tree index
+        // entry limit (about 2.7 KB), so the full ID can be indexed directly.
         builder.Property(p => p.CredentialId)
                .IsRequired()
                .HasMaxLength(1023);
@@ -37,11 +37,7 @@ public class UserPasskeyConfiguration : IEntityTypeConfiguration<UserPasskey>
                .IsRequired()
                .HasMaxLength(100);
 
-        builder.Property(p => p.CreatedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(p => p.LastUsedAt)
-               .HasColumnType("datetime2");
 
         builder.HasOne(p => p.User)
                .WithMany(u => u.Passkeys)

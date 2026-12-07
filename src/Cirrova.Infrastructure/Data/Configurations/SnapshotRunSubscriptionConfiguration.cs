@@ -29,8 +29,6 @@ public class SnapshotRunSubscriptionConfiguration : IEntityTypeConfiguration<Sna
                .IsRequired()
                .HasMaxLength(200);
 
-        builder.Property(s => s.CompletedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(s => s.ErrorMessage)
                .HasMaxLength(4000);

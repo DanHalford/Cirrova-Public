@@ -153,9 +153,21 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
     // Model configuration
     // -------------------------------------------------------------------------
 
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        base.ConfigureConventions(configurationBuilder);
+
+        // All timestamps are UTC; Npgsql requires Kind=Utc for timestamptz columns.
+        // (Nullable DateTime properties pick up the same converter.)
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        // Case-insensitive text for Azure tag keys and values (see ResourceTagConfiguration).
+        modelBuilder.HasPostgresExtension("citext");
 
         modelBuilder.Entity<AzureLocation>(b =>
         {
@@ -210,23 +222,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.Property(v => v.OsType).HasMaxLength(50);
             b.Property(v => v.VmSize).HasMaxLength(100);
             b.Property(v => v.LicenseType).HasMaxLength(50);
-            b.Property(v => v.CpuPercentAvg).HasColumnType("float");
-            b.Property(v => v.CpuPercentP95).HasColumnType("float");
-            b.Property(v => v.CpuPercentMax).HasColumnType("float");
-            b.Property(v => v.AvailableMemoryMbAvg).HasColumnType("float");
-            b.Property(v => v.AvailableMemoryMbP95).HasColumnType("float");
-            b.Property(v => v.AvailableMemoryMbMin).HasColumnType("float");
-            b.Property(v => v.DiskReadOpsPerSecAvg).HasColumnType("float");
-            b.Property(v => v.DiskReadOpsPerSecP95).HasColumnType("float");
-            b.Property(v => v.DiskWriteOpsPerSecAvg).HasColumnType("float");
-            b.Property(v => v.DiskWriteOpsPerSecP95).HasColumnType("float");
-            b.Property(v => v.DiskReadBytesPerSecAvg).HasColumnType("float");
-            b.Property(v => v.DiskReadBytesPerSecP95).HasColumnType("float");
-            b.Property(v => v.DiskWriteBytesPerSecAvg).HasColumnType("float");
-            b.Property(v => v.DiskWriteBytesPerSecP95).HasColumnType("float");
-            b.Property(v => v.NetworkInMbTotal).HasColumnType("float");
-            b.Property(v => v.NetworkOutMbTotal).HasColumnType("float");
-            b.Property(v => v.MetricsCollectedAt).HasColumnType("datetime2");
             // MetricDataPoints is transient — populated during enrichment, then extracted
             // and written to ResourceMetricDataPoints. Not persisted on the VM entity.
             b.Ignore(v => v.MetricDataPoints);
@@ -238,12 +233,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.Property(v => v.OsType).HasMaxLength(50);
             b.Property(v => v.SkuName).HasMaxLength(100);
             b.Property(v => v.LicenseType).HasMaxLength(50);
-            b.Property(v => v.CpuPercentAvg).HasColumnType("float");
-            b.Property(v => v.CpuPercentP95).HasColumnType("float");
-            b.Property(v => v.CpuPercentMax).HasColumnType("float");
-            b.Property(v => v.NetworkInMbTotal).HasColumnType("float");
-            b.Property(v => v.NetworkOutMbTotal).HasColumnType("float");
-            b.Property(v => v.MetricsCollectedAt).HasColumnType("datetime2");
             // MetricDataPoints is transient — populated during enrichment, then extracted
             // by the collection pipeline. It is never persisted on this entity.
             b.Ignore(v => v.MetricDataPoints);
@@ -254,15 +243,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.ToTable("ManagedDisks");
             b.Property(d => d.StorageType).HasMaxLength(100);
             b.Property(d => d.DiskState).HasMaxLength(50);
-            b.Property(d => d.ReadOpsPerSecAvg).HasColumnType("float");
-            b.Property(d => d.ReadOpsPerSecP95).HasColumnType("float");
-            b.Property(d => d.WriteOpsPerSecAvg).HasColumnType("float");
-            b.Property(d => d.WriteOpsPerSecP95).HasColumnType("float");
-            b.Property(d => d.ReadBytesPerSecAvg).HasColumnType("float");
-            b.Property(d => d.ReadBytesPerSecP95).HasColumnType("float");
-            b.Property(d => d.WriteBytesPerSecAvg).HasColumnType("float");
-            b.Property(d => d.WriteBytesPerSecP95).HasColumnType("float");
-            b.Property(d => d.MetricsCollectedAt).HasColumnType("datetime2");
             b.Ignore(d => d.MetricDataPoints);
         });
 
@@ -270,7 +250,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
         {
             b.ToTable("DiskSnapshots");
             b.Property(s => s.StorageType).HasMaxLength(100);
-            b.Property(s => s.CreatedAt).HasColumnType("datetime2");
             b.Property(s => s.SourceDiskArmId).HasMaxLength(500);
         });
 
@@ -280,9 +259,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.Property(s => s.Kind).HasMaxLength(100);
             b.Property(s => s.SkuName).HasMaxLength(100);
             b.Property(s => s.AccessTier).HasMaxLength(50);
-            b.Property(s => s.UsedCapacityBytesAvg).HasColumnType("float");
-            b.Property(s => s.TransactionsTotal).HasColumnType("float");
-            b.Property(s => s.MetricsCollectedAt).HasColumnType("datetime2");
             b.Ignore(s => s.MetricDataPoints);
         });
 
@@ -310,18 +286,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.Property(a => a.Os).HasMaxLength(20);
             b.Property(a => a.PricingTier).HasMaxLength(200);
             b.Property(a => a.NumberOfApps);
-            b.Property(a => a.CpuPercentAvg).HasColumnType("float");
-            b.Property(a => a.CpuPercentP95).HasColumnType("float");
-            b.Property(a => a.CpuPercentMax).HasColumnType("float");
-            b.Property(a => a.MemoryPercentAvg).HasColumnType("float");
-            b.Property(a => a.MemoryPercentP95).HasColumnType("float");
-            b.Property(a => a.MemoryPercentMax).HasColumnType("float");
-            b.Property(a => a.DataInMbTotal).HasColumnType("float");
-            b.Property(a => a.DataOutMbTotal).HasColumnType("float");
-            b.Property(a => a.HttpQueueLengthAvg).HasColumnType("float");
-            b.Property(a => a.HttpQueueLengthP95).HasColumnType("float");
-            b.Property(a => a.HttpQueueLengthMax).HasColumnType("float");
-            b.Property(a => a.MetricsCollectedAt).HasColumnType("datetime2");
             // MetricDataPoints is transient — populated during enrichment, then extracted
             // by the collection pipeline. It is never persisted on this entity.
             b.Ignore(a => a.MetricDataPoints);
@@ -332,14 +296,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.ToTable("AppServices");
             b.Property(a => a.AppServicePlanName).HasMaxLength(260);
             b.Property(a => a.PricingTier).HasMaxLength(200);
-            b.Property(a => a.CpuPercentAvg).HasColumnType("float");
-            b.Property(a => a.CpuPercentP95).HasColumnType("float");
-            b.Property(a => a.CpuPercentMax).HasColumnType("float");
-            b.Property(a => a.MemoryWorkingSetMbAvg).HasColumnType("float");
-            b.Property(a => a.MemoryWorkingSetMbP95).HasColumnType("float");
-            b.Property(a => a.MemoryWorkingSetMbMax).HasColumnType("float");
-            b.Property(a => a.AverageResponseTimeMs).HasColumnType("float");
-            b.Property(a => a.MetricsCollectedAt).HasColumnType("datetime2");
             // MetricDataPoints is transient — populated during enrichment, then extracted
             // by the collection pipeline. It is never persisted on this entity.
             b.Ignore(a => a.MetricDataPoints);
@@ -351,14 +307,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.Property(f => f.AppServicePlanName).HasMaxLength(260);
             b.Property(f => f.PricingTier).HasMaxLength(200);
             b.Property(f => f.Kind).HasMaxLength(100);
-            b.Property(f => f.CpuPercentAvg).HasColumnType("float");
-            b.Property(f => f.CpuPercentP95).HasColumnType("float");
-            b.Property(f => f.CpuPercentMax).HasColumnType("float");
-            b.Property(f => f.MemoryWorkingSetMbAvg).HasColumnType("float");
-            b.Property(f => f.MemoryWorkingSetMbP95).HasColumnType("float");
-            b.Property(f => f.MemoryWorkingSetMbMax).HasColumnType("float");
-            b.Property(f => f.FunctionExecutionUnitsTotal).HasColumnType("float");
-            b.Property(f => f.MetricsCollectedAt).HasColumnType("datetime2");
             b.Ignore(f => f.MetricDataPoints);
         });
 
@@ -367,9 +315,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.ToTable("LogicApps");
             b.Property(l => l.Plan).HasMaxLength(100);
             b.Property(l => l.State).HasMaxLength(50);
-            b.Property(l => l.ActionLatencyAvgMs).HasColumnType("float");
-            b.Property(l => l.TriggerLatencyAvgMs).HasColumnType("float");
-            b.Property(l => l.MetricsCollectedAt).HasColumnType("datetime2");
             b.Ignore(l => l.MetricDataPoints);
         });
 
@@ -420,5 +365,8 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
             b.HasIndex(r => new { r.ResourceGroupId });
             b.HasIndex(r => new { r.ArmResourceType });
         });
+
+        // Needs every concrete resource table, so it runs after all the mappings above.
+        ResourceCostSummaryConfiguration.ApplySqlQuery(modelBuilder);
     }
 }

@@ -49,9 +49,11 @@ public static class ServiceCollectionExtensions
         // EF Core
         // -----------------------------------------------------------------------
         services.AddDbContext<CirrovaDbContext>(options =>
-            options.UseSqlServer(
+            options.UseNpgsql(
                 configuration.GetConnectionString("CirrovaDb"),
-                sql => sql.MigrationsAssembly(typeof(CirrovaDbContext).Assembly.FullName)));
+                npgsql => npgsql
+                    .MigrationsAssembly(typeof(CirrovaDbContext).Assembly.FullName)
+                    .EnableRetryOnFailure()));
 
         // -----------------------------------------------------------------------
         // Repositories

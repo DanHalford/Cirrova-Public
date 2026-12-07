@@ -39,7 +39,5 @@ public class TenancyCredentialConfiguration : IEntityTypeConfiguration<TenancyCr
         builder.Property(c => c.IsActive)
                .IsRequired();
 
-        builder.Property(c => c.CreatedAt)
-               .HasColumnType("datetime2");
     }
 }

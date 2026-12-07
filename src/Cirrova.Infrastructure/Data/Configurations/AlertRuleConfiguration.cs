@@ -32,11 +32,8 @@ public class AlertRuleConfiguration : IEntityTypeConfiguration<AlertRule>
                .HasMaxLength(4000);
 
         builder.Property(r => r.CreatedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
-        builder.Property(r => r.UpdatedAt)
-               .HasColumnType("datetime2");
 
         builder.HasIndex(r => r.OrganisationId);
         builder.HasIndex(r => new { r.OrganisationId, r.EventType });

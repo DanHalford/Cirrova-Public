@@ -31,11 +31,7 @@ public class AzureTenancyConfiguration : IEntityTypeConfiguration<AzureTenancy>
         builder.Property(t => t.IsEnabled)
                .IsRequired();
 
-        builder.Property(t => t.CreatedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(t => t.UpdatedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(t => t.CostCentreTagPrefix)
                .HasMaxLength(200);

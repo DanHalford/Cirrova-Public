@@ -17,7 +17,6 @@ public class TenancyEventConfiguration : IEntityTypeConfiguration<TenancyEvent>
                .IsRequired();
 
         builder.Property(e => e.OccurredAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
         builder.Property(e => e.Title)
@@ -39,11 +38,8 @@ public class TenancyEventConfiguration : IEntityTypeConfiguration<TenancyEvent>
                .HasMaxLength(200);
 
         builder.Property(e => e.CreatedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
-        builder.Property(e => e.UpdatedAt)
-               .HasColumnType("datetime2");
 
         builder.HasIndex(e => e.TenancyId);
         builder.HasIndex(e => new { e.TenancyId, e.OccurredAt });

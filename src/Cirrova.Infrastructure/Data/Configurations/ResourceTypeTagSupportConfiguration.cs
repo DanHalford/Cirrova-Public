@@ -16,6 +16,5 @@ public class ResourceTypeTagSupportConfiguration : IEntityTypeConfiguration<Reso
         builder.Property(t => t.ArmResourceType).HasMaxLength(200);
         builder.Property(t => t.Source).IsRequired().HasMaxLength(20);
         builder.Property(t => t.Notes).HasMaxLength(500);
-        builder.Property(t => t.UpdatedAt).HasColumnType("datetime2");
     }
 }

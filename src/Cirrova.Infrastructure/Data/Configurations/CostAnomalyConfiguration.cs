@@ -62,14 +62,9 @@ public class CostAnomalyConfiguration : IEntityTypeConfiguration<CostAnomaly>
                .HasMaxLength(2000);
 
         builder.Property(a => a.DetectedAt)
-               .HasColumnType("datetime2")
                .IsRequired();
 
-        builder.Property(a => a.AcknowledgedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(a => a.ResolvedAt)
-               .HasColumnType("datetime2");
 
         // Common access patterns
         builder.HasIndex(a => a.SubscriptionId);

@@ -9,14 +9,19 @@ namespace Cirrova.Infrastructure.Data;
 /// </summary>
 public class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<CirrovaDbContext>
 {
-    private const string DesignTimeConnectionString =
-        "Server=(localdb)\\mssqllocaldb;Database=Cirrova;Trusted_Connection=true;MultipleActiveResultSets=true";
+    // Generating a migration does not connect, so this only needs to be well-formed. Set
+    // CIRROVA_DESIGN_CONNECTION to run `dotnet ef database update` against a real server.
+    private const string DefaultDesignTimeConnectionString =
+        "Host=localhost;Port=5432;Database=cirrova;Username=cirrova;Password=cirrova";
 
     /// <inheritdoc />
     public CirrovaDbContext CreateDbContext(string[] args)
     {
+        var connectionString = Environment.GetEnvironmentVariable("CIRROVA_DESIGN_CONNECTION");
         var optionsBuilder = new DbContextOptionsBuilder<CirrovaDbContext>();
-        optionsBuilder.UseSqlServer(DesignTimeConnectionString);
+        optionsBuilder.UseNpgsql(string.IsNullOrWhiteSpace(connectionString)
+            ? DefaultDesignTimeConnectionString
+            : connectionString);
         return new CirrovaDbContext(optionsBuilder.Options);
     }
 }

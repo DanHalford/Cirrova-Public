@@ -36,13 +36,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasIndex(u => new { u.ExternalIssuer, u.ExternalSubject })
                .IsUnique()
-               .HasFilter("[ExternalSubject] IS NOT NULL");
+               .HasFilter("\"ExternalSubject\" IS NOT NULL");
 
-        builder.Property(u => u.CreatedAt)
-               .HasColumnType("datetime2");
 
-        builder.Property(u => u.LastLoginAt)
-               .HasColumnType("datetime2");
 
         builder.Property(u => u.MustChangePassword)
                .IsRequired()
@@ -62,8 +58,6 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordResetTokenHash)
                .HasMaxLength(64);
 
-        builder.Property(u => u.PasswordResetTokenExpiresAt)
-               .HasColumnType("datetime2");
 
         builder.Property(u => u.TimeZoneId)
                .HasMaxLength(100);
@@ -72,7 +66,5 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
                .IsRequired()
                .HasDefaultValue(true);
 
-        builder.Property(u => u.WeeklyDigestLastSentAt)
-               .HasColumnType("datetime2");
     }
 }

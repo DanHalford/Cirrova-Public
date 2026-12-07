@@ -33,15 +33,13 @@ public class OrganisationConfiguration : IEntityTypeConfiguration<Organisation>
                .HasMaxLength(3)
                .HasDefaultValue("USD");
 
-        builder.Property(o => o.CreatedAt)
-               .HasColumnType("datetime2");
 
         builder.Property(o => o.EnforceMfa)
                .IsRequired()
                .HasDefaultValue(false);
 
         builder.Property(o => o.LogoData)
-               .HasColumnType("varbinary(max)");
+               .HasColumnType("bytea");
 
         builder.Property(o => o.LogoMediaType)
                .HasMaxLength(100);

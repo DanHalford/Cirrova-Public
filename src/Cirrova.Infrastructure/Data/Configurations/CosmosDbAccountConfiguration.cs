@@ -13,11 +13,6 @@ public class CosmosDbAccountConfiguration : IEntityTypeConfiguration<CosmosDbAcc
         builder.Property(c => c.ApiKind).HasMaxLength(50);
         builder.Property(c => c.ConsistencyLevel).HasMaxLength(50);
 
-        builder.Property(c => c.TotalRequestUnitsTotal).HasColumnType("float");
-        builder.Property(c => c.NormalizedRuConsumptionAvg).HasColumnType("float");
-        builder.Property(c => c.NormalizedRuConsumptionMax).HasColumnType("float");
-        builder.Property(c => c.DataUsageGbAvg).HasColumnType("float");
-        builder.Property(c => c.MetricsCollectedAt).HasColumnType("datetime2");
 
         // MetricDataPoints is transient — populated during enrichment, then extracted
         // by the collection pipeline. It is never persisted on this entity.

@@ -6,8 +6,12 @@ namespace Cirrova.Infrastructure.Data.Configurations;
 
 public class ResourceTagConfiguration : IEntityTypeConfiguration<ResourceTag>
 {
-    /// <summary>Case-insensitive collation: Azure tag keys are case-insensitive regardless of the database default.</summary>
-    public const string CaseInsensitiveCollation = "SQL_Latin1_General_CP1_CI_AS";
+    /// <summary>
+    /// PostgreSQL case-insensitive text type. Azure tag keys are case-insensitive, so tag keys
+    /// and values compare, group and index case-insensitively (requires the citext extension,
+    /// enabled in <see cref="CirrovaDbContext.OnModelCreating"/>).
+    /// </summary>
+    public const string CaseInsensitiveText = "citext";
 
     public void Configure(EntityTypeBuilder<ResourceTag> builder)
     {
@@ -16,10 +20,10 @@ public class ResourceTagConfiguration : IEntityTypeConfiguration<ResourceTag>
 
         builder.Property(t => t.ArmResourceId).IsRequired().HasMaxLength(1000);
 
-        // Azure allows tag keys of up to 512 characters and values of up to 256. (Key, Value) is
-        // indexed, and 512 + 256 characters keeps the index key inside SQL Server's 1700-byte limit.
-        builder.Property(t => t.Key).IsRequired().HasMaxLength(512).UseCollation(CaseInsensitiveCollation);
-        builder.Property(t => t.Value).IsRequired().HasMaxLength(256).UseCollation(CaseInsensitiveCollation);
+        // Azure allows tag keys of up to 512 characters and values of up to 256; the collector
+        // enforces those lengths (citext columns carry no length limit of their own).
+        builder.Property(t => t.Key).IsRequired().HasMaxLength(512).HasColumnType(CaseInsensitiveText);
+        builder.Property(t => t.Value).IsRequired().HasMaxLength(256).HasColumnType(CaseInsensitiveText);
 
         builder.HasIndex(t => t.ArmResourceId);
         builder.HasIndex(t => new { t.Key, t.Value });
