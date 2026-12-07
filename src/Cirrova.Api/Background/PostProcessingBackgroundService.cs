@@ -17,7 +17,6 @@ public sealed class PostProcessingBackgroundService(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     IAuditLogger auditLogger,
-    IBeaconWebhookService beaconWebhook,
     ILogger<PostProcessingBackgroundService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -116,13 +115,6 @@ public sealed class PostProcessingBackgroundService(
             run.Status      = RunStatus.Completed;
             run.CompletedAt = DateTime.UtcNow;
             await runRepo.UpdateAsync(run, ct);
-
-            if (request.OrganisationId.HasValue)
-            {
-                var completedCount = await runRepo.CountCompletedForOrganisationAsync(request.OrganisationId.Value, ct);
-                if (completedCount == 1)
-                    _ = beaconWebhook.SendFirstIngestionCompletedAsync(request.OrganisationId.Value, CancellationToken.None);
-            }
         }
     }
 

@@ -68,12 +68,6 @@ public interface ISnapshotRunRepository
     Task<int> PurgeCompletedOlderThanAsync(Guid organisationId, DateTime cutoff, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns the number of runs with <see cref="RunStatus.Completed"/> for the given organisation.
-    /// Used to determine whether a just-completed run is the first successful ingestion.
-    /// </summary>
-    Task<int> CountCompletedForOrganisationAsync(Guid organisationId, CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Permanently deletes all snapshot runs for the given organisation regardless of status.
     /// Called as part of organisation deletion after all tenancy data has been removed.
     /// Returns the number of runs deleted.

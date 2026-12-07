@@ -214,12 +214,4 @@ public class SnapshotRunRepository(CirrovaDbContext dbContext) : ISnapshotRunRep
         await dbContext.SaveChangesAsync(cancellationToken);
         return result;
     }
-
-    /// <inheritdoc />
-    public async Task<int> CountCompletedForOrganisationAsync(
-        Guid organisationId, CancellationToken cancellationToken = default)
-    {
-        return await dbContext.SnapshotRuns
-            .CountAsync(r => r.OrganisationId == organisationId && r.Status == RunStatus.Completed, cancellationToken);
-    }
 }

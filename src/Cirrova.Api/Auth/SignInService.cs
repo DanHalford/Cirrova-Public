@@ -54,8 +54,7 @@ public sealed class SignInService(
     IUserRepository userRepo,
     IOrganisationRepository orgRepo,
     ITokenService tokenService,
-    IAuditLogger auditLogger,
-    IBeaconWebhookService beaconWebhook)
+    IAuditLogger auditLogger)
 {
     /// <param name="user">The user whose credential has been verified.</param>
     /// <param name="method">One of <see cref="SignInMethods"/>.</param>
@@ -159,8 +158,6 @@ public sealed class SignInService(
 
         await userRepo.UpdateLastLoginAsync(user.Id, ct);
         auditLogger.UserLoggedIn(user.Id, user.Email, org.Id, method);
-        if (membership.IsOwner)
-            _ = beaconWebhook.SendAdminLoginAsync(org.Id, user.Email, CancellationToken.None);
         var tokenResult = tokenService.IssueToken(user, org, membership.IsOwner);
         return SignInOutcome.Success(tokenResult.ToAuthResponse(user, org, membership.IsOwner));
     }

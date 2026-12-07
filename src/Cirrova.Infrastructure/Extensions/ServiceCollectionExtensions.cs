@@ -10,7 +10,6 @@ using Cirrova.Infrastructure.Notifications;
 using Cirrova.Infrastructure.Enrichers;
 using Cirrova.Infrastructure.Alerting;
 using Cirrova.Infrastructure.Anomalies;
-using Cirrova.Infrastructure.Beacon;
 using Cirrova.Infrastructure.Logging;
 using Cirrova.Infrastructure.Pricing;
 using Cirrova.Infrastructure.Recommendations;
@@ -157,15 +156,6 @@ public static class ServiceCollectionExtensions
         {
             services.AddSingleton<IEmailService, NullEmailService>();
         }
-
-        // -----------------------------------------------------------------------
-        // Beacon webhook
-        // -----------------------------------------------------------------------
-        services.AddHttpClient("BeaconWebhook");
-        var beaconOptions = configuration.GetSection(BeaconOptions.SectionName).Get<BeaconOptions>() ?? new BeaconOptions();
-        services.AddSingleton(beaconOptions);
-        services.AddSingleton<IBeaconWebhookService, BeaconWebhookService>();
-
 
         // -----------------------------------------------------------------------
         // Teams webhook notifications

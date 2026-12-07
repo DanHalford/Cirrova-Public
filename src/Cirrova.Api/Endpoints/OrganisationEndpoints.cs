@@ -42,7 +42,6 @@ public static class OrganisationEndpoints
             IAuditLogger auditLogger,
             ICurrentUser currentUser,
             IConfiguration configuration,
-            IBeaconWebhookService beaconWebhook,
             CancellationToken ct) =>
         {
             if (!currentUser.IsPlatformAdmin)
@@ -74,7 +73,6 @@ public static class OrganisationEndpoints
             }, ct);
 
             auditLogger.OrganisationCreated(org.Id, org.Name, currentUser.UserId);
-            _ = beaconWebhook.SendOrganisationSignedUpAsync(org.Id, org.Name, source: null, country: null, plan: null, CancellationToken.None);
             return Results.Created($"/api/organisations/{org.Id}", new { org.Id, org.Name, org.Slug, org.CreatedAt });
         })
         .WithName("CreateOrganisation")
@@ -224,7 +222,6 @@ public static class OrganisationEndpoints
             IEmailService? emailService,
             IPlatformSettingsRepository platformSettingsRepo,
             HttpContext httpContext,
-            IBeaconWebhookService beaconWebhook,
             CancellationToken ct) =>
         {
             // Platform admins can invite to any org without being a member.
@@ -279,16 +276,6 @@ public static class OrganisationEndpoints
                     org, existingUser, baseUrl,
                     inviterName: inviterForExisting?.DisplayName ?? "An administrator",
                     isNewUser: false, isSSoOnly: false, invitationUrl: null, auditLogger: auditLogger);
-                if (isFirstMember)
-                {
-                    var (ownerFirst, ownerLast) = SplitDisplayName(existingUser.DisplayName);
-                    _ = beaconWebhook.SendOwnerAssignedAsync(id, ownerFirst, ownerLast, existingUser.Email, CancellationToken.None);
-                }
-                else
-                {
-                    var (addedFirst, addedLast) = SplitDisplayName(existingUser.DisplayName);
-                    _ = beaconWebhook.SendUserAddedAsync(id, existingUser.Email, addedFirst, addedLast, CancellationToken.None);
-                }
 
                 return Results.Ok(existingUser.ToResponse());
             }
@@ -338,16 +325,6 @@ public static class OrganisationEndpoints
                     org, newUser, baseUrl,
                     inviterName: inviterForNew?.DisplayName ?? "An administrator",
                     isNewUser: true, isSSoOnly: false, invitationUrl: invitationUrl, auditLogger: auditLogger);
-                if (isFirstMember)
-                {
-                    var (ownerFirst, ownerLast) = SplitDisplayName(newUser.DisplayName);
-                    _ = beaconWebhook.SendOwnerAssignedAsync(id, ownerFirst, ownerLast, newUser.Email, CancellationToken.None);
-                }
-                else
-                {
-                    var (addedFirst, addedLast) = SplitDisplayName(newUser.DisplayName);
-                    _ = beaconWebhook.SendUserAddedAsync(id, newUser.Email, addedFirst, addedLast, CancellationToken.None);
-                }
 
                 return Results.Created($"/api/organisations/{id}/members/{newUser.Id}", newUser.ToResponse());
             }
@@ -380,16 +357,6 @@ public static class OrganisationEndpoints
                     org, newUser, baseUrl,
                     inviterName: inviterForNew?.DisplayName ?? "An administrator",
                     isNewUser: true, isSSoOnly: true, invitationUrl: null, auditLogger: auditLogger);
-                if (isFirstMember)
-                {
-                    var (ownerFirst, ownerLast) = SplitDisplayName(newUser.DisplayName);
-                    _ = beaconWebhook.SendOwnerAssignedAsync(id, ownerFirst, ownerLast, newUser.Email, CancellationToken.None);
-                }
-                else
-                {
-                    var (addedFirst, addedLast) = SplitDisplayName(newUser.DisplayName);
-                    _ = beaconWebhook.SendUserAddedAsync(id, newUser.Email, addedFirst, addedLast, CancellationToken.None);
-                }
 
                 return Results.Created($"/api/organisations/{id}/members/{newUser.Id}", newUser.ToResponse());
             }
@@ -462,10 +429,8 @@ public static class OrganisationEndpoints
             Guid userId,
             UpdateMemberRoleRequest body,
             IOrganisationRepository orgRepo,
-            IUserRepository userRepo,
             IAuditLogger auditLogger,
             ICurrentUser currentUser,
-            IBeaconWebhookService beaconWebhook,
             CancellationToken ct) =>
         {
             if (!currentUser.IsPlatformAdmin)
@@ -489,15 +454,6 @@ public static class OrganisationEndpoints
 
             await orgRepo.UpdateMemberIsOwnerAsync(userId, id, body.IsOwner, ct);
             auditLogger.UserRoleChanged(id, userId, body.IsOwner, currentUser.UserId);
-            if (body.IsOwner)
-            {
-                var promotedUser = await userRepo.GetByIdAsync(userId, ct);
-                if (promotedUser is not null)
-                {
-                    var (ownerFirst, ownerLast) = SplitDisplayName(promotedUser.DisplayName);
-                    _ = beaconWebhook.SendOwnerAssignedAsync(id, ownerFirst, ownerLast, promotedUser.Email, CancellationToken.None);
-                }
-            }
             return Results.NoContent();
         })
         .WithName("UpdateMemberRole")
@@ -579,7 +535,6 @@ public static class OrganisationEndpoints
             IReportRepository reportRepo,
             IAuditLogger auditLogger,
             ICurrentUser currentUser,
-            IBeaconWebhookService beaconWebhook,
             CancellationToken ct) =>
         {
             var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
@@ -616,9 +571,6 @@ public static class OrganisationEndpoints
                 if (removedUser is not null)
                     auditLogger.UserDeleted(id, userId, removedUser.Email, currentUser.UserId);
             }
-
-            if (removedUser is not null)
-                _ = beaconWebhook.SendUserRemovedAsync(id, removedUser.Email, CancellationToken.None);
 
             return Results.NoContent();
         })
@@ -910,9 +862,6 @@ public static class OrganisationEndpoints
             // Best-effort: invitation already succeeded, so swallow email errors silently.
         }
     }
-
-    private static (string? first, string? last) SplitDisplayName(string? displayName) =>
-        EndpointHelpers.SplitDisplayName(displayName);
 
     private static async Task TrySendPasswordResetEmailAsync(
         IEmailService? emailService,

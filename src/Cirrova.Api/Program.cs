@@ -214,8 +214,6 @@ if (missingKeys.Count > 0)
 else
     app.Logger.LogInformation("Startup configuration validation passed. All critical keys present.");
 
-// Resolve Beacon singleton now so its startup log fires through Serilog
-app.Services.GetRequiredService<IBeaconWebhookService>();
 
 // Auto-apply pending EF migrations on startup (dev convenience; remove for production deploy)
 if (app.Environment.IsDevelopment())
@@ -279,7 +277,6 @@ app.MapRecommendationEndpoints();
 app.MapCostAnomalyEndpoints();
 app.MapNavBadgeEndpoints();
 app.MapBudgetEndpoints();
-app.MapSupportEndpoints();
 app.MapTenancyEventEndpoints();
 app.MapReportEndpoints();
 app.MapTagPolicyEndpoints();

@@ -50,8 +50,6 @@ public static class TenancyEndpoints
             IAuditLogger auditLogger,
             ICurrentUser currentUser,
             IDataProtectionProvider dataProtectionProvider,
-            IBeaconWebhookService beaconWebhook,
-            ITenancyCredentialTestService credentialTester,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(body.Name))
@@ -94,22 +92,6 @@ public static class TenancyEndpoints
             var created = await repo.AddAsync(tenancy, ct);
 
             auditLogger.TenancyCreated(created.Id, created.Name, currentUser.OrganisationId, currentUser.UserId);
-
-            // Test the connection in the background so the endpoint returns quickly.
-            // We grab the subscription count from the test and include it in the webhook payload.
-            var orgId          = currentUser.OrganisationId;
-            var azureTenantId  = tenancy.AzureTenantId;
-            var credType       = body.CredentialType;
-            var clientId       = body.ClientId;
-            var clientSecret   = body.ClientSecret;
-            var certThumbprint = body.CertificateThumbprint;
-            _ = Task.Run(async () =>
-            {
-                var testResult = await credentialTester.TestAsync(
-                    azureTenantId!, credType, clientId, clientSecret, certThumbprint);
-                int? subscriptionCount = testResult.Success ? testResult.SubscriptionCount : null;
-                await beaconWebhook.SendAzureTenantConnectedAsync(orgId, azureTenantId, subscriptionCount, CancellationToken.None);
-            });
 
             // Enqueue three sequential 30-day windows covering the last 90 days.
             // ScheduledAfter ensures the first run doesn't start until the tenancy's
@@ -480,7 +462,7 @@ public static class TenancyEndpoints
         .WithSummary("Get deletion impact summary for a tenancy. Requires org owner role.");
 
         // DELETE /api/tenancies/{id}
-        group.MapDelete("/{id:guid}", async (Guid id, ITenancyRepository repo, IAuditLogger auditLogger, ICurrentUser currentUser, IBeaconWebhookService beaconWebhook, CancellationToken ct) =>
+        group.MapDelete("/{id:guid}", async (Guid id, ITenancyRepository repo, IAuditLogger auditLogger, ICurrentUser currentUser, CancellationToken ct) =>
         {
             if (!currentUser.IsOrgOwner)
                 return Results.Forbid();
@@ -494,7 +476,6 @@ public static class TenancyEndpoints
 
                 await repo.DeleteAsync(id, ct);
                 auditLogger.TenancyDeleted(existing.Id, existing.Name, currentUser.OrganisationId, currentUser.UserId);
-                _ = beaconWebhook.SendAzureTenantDisconnectedAsync(currentUser.OrganisationId, CancellationToken.None);
                 return Results.NoContent();
             }
             catch (KeyNotFoundException)
