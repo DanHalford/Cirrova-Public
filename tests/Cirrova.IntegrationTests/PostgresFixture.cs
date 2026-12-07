@@ -6,8 +6,8 @@ namespace Cirrova.IntegrationTests;
 
 /// <summary>
 /// One PostgreSQL + TimescaleDB container shared by every test in the "Postgres" collection.
-/// The schema comes from the EF model (<c>EnsureCreated</c>), so the tests do not depend on
-/// migrations being generated.
+/// The schema is built by applying the EF migrations, as the app does on start-up, so the tests
+/// also prove the migrations apply cleanly to an empty database.
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
@@ -36,7 +36,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         await _container.StartAsync();
 
         await using var db = CreateContext();
-        await db.Database.EnsureCreatedAsync();
+        await db.Database.MigrateAsync();
     }
 
     public async Task DisposeAsync()

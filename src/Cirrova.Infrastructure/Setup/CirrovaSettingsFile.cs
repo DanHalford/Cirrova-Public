@@ -36,8 +36,13 @@ public static class CirrovaSettingsFile
 
     /// <summary>
     /// Adds the file (optional; it need not exist yet) to <paramref name="builder"/>, just before the
-    /// first environment-variable source, or last when there is none.
+    /// last unprefixed environment-variable source, or last when there is none.
     /// </summary>
+    /// <remarks>
+    /// <c>WebApplication.CreateBuilder</c> also adds <c>DOTNET_</c>- and <c>ASPNETCORE_</c>-prefixed
+    /// environment-variable sources ahead of <c>appsettings.json</c>. Inserting before one of those
+    /// would let <c>appsettings.json</c> override the file, so only the unprefixed source counts.
+    /// </remarks>
     public static void AddTo(IConfigurationBuilder builder, string path)
     {
         var source = new JsonConfigurationSource
@@ -54,9 +59,9 @@ public static class CirrovaSettingsFile
             : new NullFileProvider();
 
         var index = -1;
-        for (var i = 0; i < builder.Sources.Count; i++)
+        for (var i = builder.Sources.Count - 1; i >= 0; i--)
         {
-            if (builder.Sources[i] is EnvironmentVariablesConfigurationSource) { index = i; break; }
+            if (builder.Sources[i] is EnvironmentVariablesConfigurationSource { Prefix: null or "" }) { index = i; break; }
         }
 
         if (index < 0) builder.Sources.Add(source);

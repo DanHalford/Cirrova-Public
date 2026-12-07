@@ -60,33 +60,57 @@ public sealed class FirstRunSettingsTests : IDisposable
     [Fact]
     public void Settings_file_sits_after_json_files_and_before_environment_variables()
     {
+        // A unique key, so the unprefixed environment source sees only this test's variable.
+        var section = "CirrovaTest" + Guid.NewGuid().ToString("N");
+        var overridden = section + ":Overridden";
+        var fileOnly   = section + ":FileOnly";
+        var variable   = section + "__Overridden";
+
         CirrovaSettingsFile.Merge(SettingsPath, new Dictionary<string, string?>
         {
-            ["Cirrova:Platform:AppUrl"] = "https://from-file",
-            ["Cirrova:Test:FileOnly"]   = "file",
+            [overridden] = "file",
+            [fileOnly]   = "file",
         });
 
-        var variable = "CIRROVA_TEST_" + Guid.NewGuid().ToString("N");
-        Environment.SetEnvironmentVariable(variable + "Cirrova__Platform__AppUrl", "https://from-env");
+        Environment.SetEnvironmentVariable(variable, "env");
         try
         {
+            // Same shape as WebApplication.CreateBuilder: a prefixed environment source before the
+            // JSON files, the unprefixed one after them.
             var builder = new ConfigurationBuilder()
+                .AddEnvironmentVariables("DOTNET_")
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["Cirrova:Platform:AppUrl"] = "https://from-appsettings",
-                    ["Cirrova:Test:FileOnly"]   = "appsettings",
+                    [overridden] = "appsettings",
+                    [fileOnly]   = "appsettings",
                 })
-                .AddEnvironmentVariables(variable);
+                .AddEnvironmentVariables();
             CirrovaSettingsFile.AddTo(builder, SettingsPath);
 
             var configuration = builder.Build();
-            Assert.Equal("https://from-env", configuration["Cirrova:Platform:AppUrl"]);
-            Assert.Equal("file", configuration["Cirrova:Test:FileOnly"]);
+            Assert.Equal("env", configuration[overridden]);
+            Assert.Equal("file", configuration[fileOnly]);
         }
         finally
         {
-            Environment.SetEnvironmentVariable(variable + "Cirrova__Platform__AppUrl", null);
+            Environment.SetEnvironmentVariable(variable, null);
         }
+    }
+
+    [Fact]
+    public void In_a_web_app_builder_the_file_follows_every_json_file_and_precedes_unprefixed_environment_variables()
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        CirrovaSettingsFile.AddTo(builder.Configuration, SettingsPath);
+
+        var sources = ((IConfigurationBuilder)builder.Configuration).Sources;
+        var index = sources.Select((s, i) => (s, i))
+            .Single(x => x.s is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource { Path: "cirrova.json" }).i;
+
+        Assert.All(sources.Take(index), s => Assert.False(
+            s is Microsoft.Extensions.Configuration.EnvironmentVariables.EnvironmentVariablesConfigurationSource { Prefix: null or "" }));
+        Assert.DoesNotContain(sources.Skip(index + 1), s => s is Microsoft.Extensions.Configuration.Json.JsonConfigurationSource);
+        Assert.IsType<Microsoft.Extensions.Configuration.EnvironmentVariables.EnvironmentVariablesConfigurationSource>(sources[index + 1]);
     }
 
     [Fact]
