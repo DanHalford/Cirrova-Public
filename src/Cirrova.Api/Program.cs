@@ -6,6 +6,7 @@ using Cirrova.Api.Background;
 using Cirrova.Api.Endpoints;
 using Cirrova.Api.Endpoints.Public;
 using Cirrova.Api.Extensions;
+using Cirrova.Api.FirstRun;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Cirrova.Api.Json;
@@ -13,11 +14,23 @@ using Cirrova.Core.Interfaces;
 using Cirrova.Infrastructure.Data;
 using Cirrova.Infrastructure.Extensions;
 using Cirrova.Infrastructure.Logging;
+using Cirrova.Infrastructure.Setup;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Sinks.PeriodicBatching;
 
+// First run: until a database is configured, serve only the setup wizard (/first-run/). It saves
+// its settings to the install's settings file (data/cirrova.json) and stops, and the full app then
+// starts in its place. Returns false when the process is stopped during setup.
+var settingsPath = CirrovaSettingsFile.ResolvePath();
+if (!await FirstRunHost.EnsureConfiguredAsync(args, settingsPath))
+    return;
+
 var builder = WebApplication.CreateBuilder(args);
+
+// The settings file sits between appsettings*.json and environment variables, so an environment
+// variable still overrides anything the wizard saved.
+CirrovaSettingsFile.AddTo(builder.Configuration, settingsPath);
 
 // Serilog — console, plus the ApplicationLogs table that backs the Activity log page.
 // The PostgreSQL sink is registered in DI (AddInfrastructure) so it is disposed on shutdown.
@@ -72,6 +85,25 @@ if (!string.IsNullOrWhiteSpace(keyVaultUri) && !builder.Environment.IsDevelopmen
         // Do not rethrow — the app will start but secrets will be missing.
         // Critical config validation below will surface which values are absent.
     }
+}
+
+// Session tokens need a signing key. When none is configured, generate one and save it to the
+// settings file so sessions survive restarts. Installs with several instances must set
+// Jwt:SigningKey explicitly so they all share it.
+if (string.IsNullOrWhiteSpace(builder.Configuration[CirrovaSettingsFile.JwtSigningKeyKey]))
+{
+    var signingKey = CirrovaSettingsFile.GenerateSecret();
+    try
+    {
+        CirrovaSettingsFile.Merge(settingsPath, new Dictionary<string, string?> { [CirrovaSettingsFile.JwtSigningKeyKey] = signingKey });
+        Console.WriteLine($"[Startup] Generated a session signing key and saved it to {settingsPath}.");
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+    {
+        Console.Error.WriteLine($"[Startup] WARNING: Could not save a generated signing key to {settingsPath} ({ex.Message}). " +
+                                "Everyone will be signed out when Cirrova restarts; set Jwt:SigningKey to avoid this.");
+    }
+    builder.Configuration[CirrovaSettingsFile.JwtSigningKeyKey] = signingKey;
 }
 
 // Infrastructure (EF Core, Azure collection, repositories)
@@ -277,6 +309,9 @@ app.MapPublicApiV1Endpoints();
 app.MapWebhookEndpoints();
 app.MapAlertChannelEndpoints();
 app.MapAlertRuleEndpoints();
+
+// The first-run wizard only exists in setup mode; once configured, send stray visits home.
+app.MapGet("/first-run/{**rest}", () => Results.Redirect("/")).AllowAnonymous().ExcludeFromDescription();
 
 // Razor Pages
 app.MapRazorPages();

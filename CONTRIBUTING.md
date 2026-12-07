@@ -12,7 +12,7 @@ Thanks for your interest in improving Cirrova. Bug reports, feature requests and
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker.
 2. Start a local database: `docker compose up -d db` (set `POSTGRES_PASSWORD=cirrova` in `.env` to match the example settings).
-3. Copy `src/Cirrova.Api/appsettings.Development.example.json` to `src/Cirrova.Api/appsettings.Development.json` and fill in local values.
+3. Copy `src/Cirrova.Api/appsettings.Development.example.json` to `src/Cirrova.Api/appsettings.Development.json` and fill in local values. (Or leave the connection string out to go through the first-run wizard; it saves to `data/cirrova.json` under the build output folder.)
 4. Build and test:
 
    ```shell

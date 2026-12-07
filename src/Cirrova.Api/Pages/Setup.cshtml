@@ -37,7 +37,7 @@
         <div class="mb-4 d-none" id="setup-token-group">
             <label for="setup-token" class="form-label">Setup token</label>
             <input type="password" class="form-control" id="setup-token" autocomplete="off" />
-            <div class="form-text">The value of <code>Cirrova:Setup:Token</code> in this install's configuration.</div>
+            <div class="form-text">The setup code from first-run setup, or the value of <code>Cirrova:Setup:Token</code> in this install's configuration.</div>
         </div>
         <button type="submit" class="btn btn-primary w-100" id="setup-btn">
             <span id="setup-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
@@ -65,7 +65,13 @@
                 return;
             }
             tokenRequired = status.tokenRequired;
-            if (tokenRequired) document.getElementById('setup-token-group').classList.remove('d-none');
+            if (tokenRequired) {
+                document.getElementById('setup-token-group').classList.remove('d-none');
+                // The first-run wizard hands over the setup code it was given.
+                let handedOver = null;
+                try { handedOver = sessionStorage.getItem('cirrova.setupToken'); } catch { }
+                if (handedOver) document.getElementById('setup-token').value = handedOver;
+            }
             form.classList.remove('d-none');
             document.getElementById('org-name').focus();
         } catch {
@@ -111,6 +117,7 @@
                 });
 
                 if (r.ok) {
+                    try { sessionStorage.removeItem('cirrova.setupToken'); } catch { }
                     setAuth(await r.json());
                     window.location.href = '/';
                     return;

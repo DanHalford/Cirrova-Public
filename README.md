@@ -18,11 +18,12 @@ Cirrova is a self-hosted cost management and optimisation platform for Microsoft
 ## Getting started
 
 ```shell
-cp .env.example .env    # set POSTGRES_PASSWORD and JWT_SIGNING_KEY
+cp .env.example .env    # set POSTGRES_PASSWORD
 docker compose up -d --build
+docker compose logs cirrova    # shows the setup code
 ```
 
-Then open http://localhost:8080 and create your organisation. See [docs/SelfHosting.md](docs/SelfHosting.md) for production setup and every configuration option, and [docs/AzureAccess.md](docs/AzureAccess.md) for the Azure permissions Cirrova needs.
+Then open http://localhost:8080. A first-run wizard connects Cirrova to its database and saves its settings, then you create your organisation and owner account. See [docs/SelfHosting.md](docs/SelfHosting.md) for production setup and every configuration option, and [docs/AzureAccess.md](docs/AzureAccess.md) for the Azure permissions Cirrova needs.
 
 Cirrova needs only PostgreSQL. TimescaleDB is recommended for metrics and logs; Key Vault, Blob Storage and Microsoft Graph mail are optional.
 

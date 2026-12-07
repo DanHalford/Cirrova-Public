@@ -12,25 +12,32 @@ cd cirrova
 cp .env.example .env
 ```
 
-Edit `.env`:
-
-| Variable | Value |
-| --- | --- |
-| `POSTGRES_PASSWORD` | A strong password for the database user. Avoid `;`. |
-| `JWT_SIGNING_KEY` | A random secret of at least 64 characters, e.g. `openssl rand -base64 48`. Changing it signs everyone out. |
-| `CIRROVA_APP_URL` | The URL people will use, e.g. `https://cirrova.example.com`. Defaults to `http://localhost:8080`. |
-
-Then start it:
+Set `POSTGRES_PASSWORD` in `.env` to a strong password for the database user, then start it:
 
 ```shell
 docker compose up -d --build
+docker compose logs cirrova
 ```
 
-Open `http://localhost:8080`. On first visit Cirrova shows **Set up Cirrova**. Create the organisation and its owner account there. The page disappears once setup is done.
+The log shows a **setup code**. Open `http://localhost:8080` and the first-run wizard opens:
 
-If the server is reachable by others before you finish setup, set `Cirrova__Setup__Token` to a secret first. The setup form then asks for it, so nobody else can claim the install.
+1. **Setup code.** Enter the code from the log.
+2. **Database.** The Compose defaults are filled in; enter the `POSTGRES_PASSWORD` and test the connection.
+3. **Address and email.** The public address of the install (see the [production checklist](#production-checklist)), and optionally an SMTP server.
+4. **Finish.** Cirrova saves the settings, creates its tables and starts.
 
-On start-up Cirrova applies its database migrations, then converts the metric and log tables to TimescaleDB hypertables (see [Metrics and logs](#metrics-and-logs)).
+You then create the organisation and its owner account on **Set up Cirrova**. That page asks for the same setup code and disappears once setup is done.
+
+## First-run setup
+
+Cirrova starts in setup mode whenever it has no database connection string (and no Key Vault). In setup mode it serves only the wizard, on the normal port; every other page redirects there and `/health/ready` reports `Unhealthy`.
+
+- **Setup code.** Printed to the console at start-up. Set `Cirrova__Setup__Token` to use a value of your own instead (useful when you cannot read the console). The code guards the wizard and, afterwards, the organisation and owner sign-up.
+- **Database.** Any PostgreSQL 14 or later. The user must own the database or be allowed to create tables in its `public` schema. The wizard can create the database if the user has the `CREATEDB` privilege. If the TimescaleDB extension is available, Cirrova enables it.
+- **What is saved.** The connection string, the public address, the SMTP settings and a generated session-signing key (when `Jwt__SigningKey` is not set) go to the **settings file**, `/app/data/cirrova.json` (`data/cirrova.json` under the app folder outside Docker; set `CIRROVA_SETTINGS_FILE` to move it). It holds secrets, so it is written readable by the app's user only. Edit it, or set the same keys as environment variables, to change a value later: environment variables override it.
+- **Database tables.** Created by the app's migrations when the full app starts, and brought up to date on every later start (see [Upgrading](#upgrading)).
+
+To skip the wizard, for example in an automated deployment, set `ConnectionStrings__CirrovaDb` (and ideally `Cirrova__Platform__AppUrl` and `Jwt__SigningKey`) as environment variables. Cirrova then starts straight away and only the organisation and owner sign-up remain. If the server is reachable by others before you finish that, set `Cirrova__Setup__Token` too, so nobody else can claim the install.
 
 ## Connecting Azure
 
@@ -39,10 +46,10 @@ Add each Azure tenant under **Organisation Settings → Tenants**. Cirrova needs
 ## Production checklist
 
 - **TLS.** Run Cirrova behind a reverse proxy (Caddy, nginx, Traefik, Azure Front Door and so on) that terminates HTTPS, and set `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` on the container so Cirrova sees the original scheme and client IP. Only enable that when the proxy is the only way in: it trusts `X-Forwarded-*` headers from any source.
-- **`CIRROVA_APP_URL`** must be the public HTTPS URL. Emails link to it, template images load from it, and passkeys are bound to its host name (or to `Cirrova:Passkeys:RpId`). Changing the passkey host later invalidates every registered passkey.
+- **Public address** (`Cirrova__Platform__AppUrl`, set by the wizard) must be the public HTTPS URL. Emails link to it, template images load from it, and passkeys are bound to its host name (or to `Cirrova:Passkeys:RpId`). Changing the passkey host later invalidates every registered passkey.
 - **Secrets** go in environment variables or a secret store, never a committed file.
 - **Email.** Configure SMTP so invitations, password resets and alerts are delivered (see [Email](#email)), then send a test from **Organisation Settings → Email**.
-- **Backups.** Back up the PostgreSQL database (`pg_dump`, or your platform's snapshots) and the `/app/data` volume, which holds generated report files.
+- **Backups.** Back up the PostgreSQL database (`pg_dump`, or your platform's snapshots) and the `/app/data` volume, which holds the settings file and generated report files.
 - **Health probes.** `GET /health/live` reports that the process is up; `GET /health/ready` also checks the database. Both return `Healthy` or `Unhealthy` and need no authentication.
 
 ## Upgrading
@@ -53,25 +60,29 @@ When several instances start at once, set `Cirrova__Database__MigrateOnStartup=f
 
 ## Running without Docker
 
-Install the [.NET 10 runtime](https://dotnet.microsoft.com/download) (ASP.NET Core), publish with `dotnet publish src/Cirrova.Api -c Release -o out`, set the configuration below as environment variables, and run `dotnet out/Cirrova.Api.dll`. Kestrel listens on the URLs in `ASPNETCORE_URLS` (for example `http://localhost:8080`).
+Install the [.NET 10 runtime](https://dotnet.microsoft.com/download) (ASP.NET Core), publish with `dotnet publish src/Cirrova.Api -c Release -o out`, and run `dotnet out/Cirrova.Api.dll`. It starts in [first-run setup](#first-run-setup) and saves its settings to `out/data/cirrova.json`; the app's user must be able to write there. Alternatively set the configuration below as environment variables. Kestrel listens on the URLs in `ASPNETCORE_URLS` (for example `http://localhost:8080`).
 
 ## Configuration
 
-Settings come from `appsettings.json`, then environment variables, then Key Vault if one is configured. In environment variables, replace `:` with `__`, e.g. `Cirrova__Email__Smtp__Host`.
+Settings come from `appsettings.json`, then the settings file written by the first-run wizard, then environment variables, then Key Vault if one is configured; later sources win. In environment variables, replace `:` with `__`, e.g. `Cirrova__Email__Smtp__Host`.
 
-### Required
+### Core
+
+The first-run wizard sets these. Set them yourself to skip it.
 
 | Setting | Purpose |
 | --- | --- |
 | `ConnectionStrings__CirrovaDb` | PostgreSQL connection string, e.g. `Host=db;Port=5432;Database=cirrova;Username=cirrova;Password=…` |
-| `Jwt__SigningKey` | Secret that signs session tokens (64+ characters). |
+| `Jwt__SigningKey` | Secret that signs session tokens (64+ characters, e.g. `openssl rand -base64 48`). Generated and saved to the settings file when missing; set it explicitly when several instances share the database. Changing it signs everyone out. |
 | `Cirrova__Platform__AppUrl` | Public URL of the install, without a trailing slash. |
 
 ### General
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `Cirrova__Setup__Token` | — | When set, first-run setup requires this value. |
+| `Cirrova__Setup__Token` | — (generated) | Setup code for the first-run wizard and the owner sign-up, instead of a generated one. |
+| `CIRROVA_SETTINGS_FILE` | `data/cirrova.json` | Location of the settings file, absolute or relative to the app folder. |
+| `Cirrova__FirstRun__Database__Host`, `__Port`, `__Database`, `__Username`, `__SslMode` | `localhost`, `5432`, `cirrova`, `cirrova`, `Prefer` | Values the wizard's database step starts with. |
 | `Cirrova__Database__MigrateOnStartup` | `true` | Apply pending migrations at start-up. |
 | `Cirrova__Retention__Days` | — (keep) | Delete daily costs, anomalies and completed snapshot runs older than this. |
 | `Cirrova__Passkeys__RpId` | host of `AppUrl` | Domain passkeys are bound to. |

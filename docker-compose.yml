@@ -1,10 +1,13 @@
 # Cirrova with PostgreSQL + TimescaleDB.
 #
-#   cp .env.example .env     # then set the secrets in .env
+#   cp .env.example .env     # then set POSTGRES_PASSWORD in .env
 #   docker compose up -d --build
+#   docker compose logs cirrova   # shows the first-run setup code
 #
-# Cirrova listens on http://localhost:8080. Put it behind a TLS-terminating reverse proxy
-# for anything other than a local trial (see docs/SelfHosting.md).
+# Cirrova listens on http://localhost:8080 and starts in first-run setup: the wizard asks for
+# the database password (POSTGRES_PASSWORD) and saves its settings to the cirrova-data volume.
+# Put Cirrova behind a TLS-terminating reverse proxy for anything other than a local trial
+# (see docs/SelfHosting.md).
 
 services:
   db:
@@ -30,9 +33,17 @@ services:
       db:
         condition: service_healthy
     environment:
-      ConnectionStrings__CirrovaDb: "Host=db;Port=5432;Database=cirrova;Username=cirrova;Password=${POSTGRES_PASSWORD}"
-      Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
-      Cirrova__Platform__AppUrl: ${CIRROVA_APP_URL:-http://localhost:8080}
+      # Prefill the first-run wizard's database step for the db service above.
+      Cirrova__FirstRun__Database__Host: db
+      Cirrova__FirstRun__Database__Database: cirrova
+      Cirrova__FirstRun__Database__Username: cirrova
+      Cirrova__FirstRun__Database__SslMode: Disable
+      # To skip the wizard (automated deployments), configure the database here instead.
+      # Settings below override anything the wizard saved.
+      # ConnectionStrings__CirrovaDb: "Host=db;Port=5432;Database=cirrova;Username=cirrova;Password=${POSTGRES_PASSWORD}"
+      # Cirrova__Platform__AppUrl: https://cirrova.example.com
+      # Required when several instances share the database (otherwise generated and saved):
+      # Jwt__SigningKey: ${JWT_SIGNING_KEY}
       # Behind a reverse proxy, trust its X-Forwarded-For / X-Forwarded-Proto headers:
       # ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       # Email (SMTP):
