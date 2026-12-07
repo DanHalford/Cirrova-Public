@@ -1,0 +1,94 @@
+@page "/settings/account/roles"
+@{
+    ViewData["Title"] = "Roles & Permissions";
+}
+
+<div class="d-flex gap-4">
+    <partial name="_AccountNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Roles &amp; permissions</h1>
+            <div class="text-muted">Your organisation membership and tenancy access</div>
+        </div>
+
+        <div style="max-width:640px;">
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Roles &amp; permissions</div>
+                <div class="card-body">
+                    <div class="mb-4">
+                        <div class="text-muted small mb-2">Organisation membership</div>
+                        <div id="org-memberships"><div class="spinner-border spinner-border-sm"></div></div>
+                    </div>
+                    <div>
+                        <div class="text-muted small mb-2">Tenant access</div>
+                        <div id="tenancy-memberships"><div class="spinner-border spinner-border-sm"></div></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    try {
+        const memberships = await apiGet('/api/auth/me/memberships');
+
+        const orgEl = document.getElementById('org-memberships');
+        if (memberships.organisations && memberships.organisations.length > 0) {
+            orgEl.innerHTML = memberships.organisations.map(o => `
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="fw-medium">${escHtml(o.name)}</span>
+                    ${o.isOwner
+                        ? '<span class="badge bg-primary-subtle text-primary" style="font-size:0.75rem;">Owner</span>'
+                        : '<span class="badge bg-secondary-subtle text-secondary" style="font-size:0.75rem;">Member</span>'}
+                    <span class="text-muted" style="font-size:0.8125rem;">Joined ${formatDate(o.joinedAt)}</span>
+                </div>`).join('');
+        } else {
+            orgEl.innerHTML = '<span class="text-muted">No organisation memberships.</span>';
+        }
+
+        const tenancyEl = document.getElementById('tenancy-memberships');
+        if (memberships.tenancies && memberships.tenancies.length > 0) {
+            tenancyEl.innerHTML = `
+                <table class="table table-sm" style="font-size:0.875rem;">
+                    <thead><tr><th>Tenant</th><th>Role</th><th>Granted</th></tr></thead>
+                    <tbody>${memberships.tenancies.map(t => `
+                        <tr>
+                            <td>${escHtml(t.tenancyName)}</td>
+                            <td>${roleBadge(t.role)}</td>
+                            <td class="text-muted">${formatDate(t.grantedAt)}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>`;
+        } else {
+            tenancyEl.innerHTML = '<span class="text-muted">No tenant-level access granted.</span>';
+        }
+    } catch {
+        document.getElementById('org-memberships').innerHTML = '<span class="text-muted">Failed to load memberships.</span>';
+        document.getElementById('tenancy-memberships').innerHTML = '';
+    }
+
+    function roleBadge(role) {
+        const map = {
+            Admin:  ['bg-danger-subtle',  'text-danger'],
+            Editor: ['bg-warning-subtle', 'text-warning-emphasis'],
+            Viewer: ['bg-secondary-subtle', 'text-secondary'],
+        };
+        const [bg, text] = map[role] || ['bg-secondary-subtle', 'text-secondary'];
+        return `<span class="badge ${bg} ${text}" style="font-size:0.75rem;">${escHtml(role)}</span>`;
+    }
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

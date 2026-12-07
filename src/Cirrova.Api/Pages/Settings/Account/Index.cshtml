@@ -1,0 +1,111 @@
+@page "/settings/account"
+@{
+    ViewData["Title"] = "Account Settings";
+}
+
+<div class="d-flex gap-4">
+    <partial name="_AccountNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Profile</h1>
+            <div class="text-muted">Manage your display name and account details</div>
+        </div>
+
+        <div style="max-width:640px;">
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Profile</div>
+                <div class="card-body">
+                    <div id="profile-error" class="alert alert-danger d-none"></div>
+                    <div class="mb-3">
+                        <label class="form-label" for="display-name">Display name</label>
+                        <input type="text" class="form-control" id="display-name" autocomplete="name" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="email">Email</label>
+                        <input type="email" class="form-control" id="email" readonly />
+                        <div class="form-text">Email address cannot be changed.</div>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label">Member since</label>
+                        <div id="member-since" class="text-muted" style="font-size:0.9375rem;"></div>
+                    </div>
+                    <button class="btn btn-primary btn-sm" id="save-profile-btn">
+                        <span id="save-profile-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                        Save changes
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const cachedUser = getCurrentUser();
+    if (cachedUser) {
+        document.getElementById('display-name').value = cachedUser.displayName || '';
+        document.getElementById('email').value = cachedUser.email || '';
+    }
+
+    try {
+        const me = await apiGet('/api/auth/me');
+        document.getElementById('display-name').value = me.displayName || '';
+        document.getElementById('email').value = me.email || '';
+        document.getElementById('member-since').textContent = me.createdAt ? formatDate(me.createdAt) : '—';
+    } catch {
+        document.getElementById('member-since').textContent = '—';
+    }
+
+    document.getElementById('save-profile-btn').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('save-profile-spinner');
+        const errorEl = document.getElementById('profile-error');
+        const displayName = document.getElementById('display-name').value.trim();
+
+        errorEl.classList.add('d-none');
+
+        if (!displayName) {
+            errorEl.textContent = 'Display name is required.';
+            errorEl.classList.remove('d-none');
+            return;
+        }
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiPatch('/api/auth/me', { displayName });
+            if (r.ok) {
+                const updated = await r.json();
+                const cirrUser = JSON.parse(localStorage.getItem('cirrova_user') || '{}');
+                cirrUser.displayName = updated.displayName;
+                localStorage.setItem('cirrova_user', JSON.stringify(cirrUser));
+                const nameEl = document.getElementById('user-display-name');
+                if (nameEl) nameEl.textContent = updated.displayName;
+                const avatarEl = document.getElementById('user-avatar-initials');
+                if (avatarEl) {
+                    avatarEl.textContent = (updated.displayName || updated.email || '?')
+                        .split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+                }
+                showToast('Profile saved', 'success');
+            } else {
+                const data = await r.json().catch(() => ({}));
+                errorEl.textContent = data.error || 'Failed to save profile.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+});
+</script>
+}

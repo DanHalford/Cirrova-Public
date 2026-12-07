@@ -1,0 +1,405 @@
+@page "/reports/detail"
+@{
+    ViewData["Title"] = "Report";
+}
+
+<div id="report-header" class="page-header d-flex align-items-center justify-content-between mb-4">
+    <div class="d-flex align-items-center gap-3">
+        <a href="/reports" class="btn btn-sm btn-outline-secondary btn-sm-icon" title="Back to reports">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <div>
+            <h1 style="font-size:1.375rem;" id="report-name">Loading…</h1>
+            <div class="text-muted" id="report-subtitle" style="font-size:0.8125rem;"></div>
+        </div>
+    </div>
+    <button class="btn btn-primary btn-sm d-flex align-items-center gap-1" id="run-now-btn" disabled>
+        <i class="bi bi-play-fill"></i> Run now
+    </button>
+</div>
+
+<!-- Definition summary card -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="stat-card">
+            <div class="stat-label">Report type</div>
+            <div class="stat-value" id="detail-type" style="font-size:1rem;font-weight:600;">—</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="stat-card">
+            <div class="stat-label">Schedule</div>
+            <div class="stat-value" id="detail-schedule" style="font-size:1rem;font-weight:600;">—</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="stat-card">
+            <div class="stat-label">Filters</div>
+            <div class="stat-value" id="detail-filters" style="font-size:0.875rem;font-weight:500;line-height:1.5;">—</div>
+        </div>
+    </div>
+</div>
+
+<!-- Run history table -->
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h2 style="font-size:1rem;font-weight:600;margin:0;">Run history</h2>
+</div>
+
+<div class="data-table-wrapper">
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Queued</th>
+                    <th>Duration</th>
+                    <th>Triggered by</th>
+                    <th>Rows</th>
+                    <th>Size</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="runs-tbody">
+                <tr><td colspan="7" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Data viewer modal -->
+<div class="modal fade" id="dataViewerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title mb-0">Report data</h5>
+                    <div class="text-muted small" id="data-meta"></div>
+                </div>
+                <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0">
+                <div id="data-loading" class="text-center p-4">
+                    <div class="spinner-border spinner-border-sm me-2"></div>Loading…
+                </div>
+                <div id="data-error" class="alert alert-danger m-3" style="display:none;"></div>
+                <div id="data-table-wrap" style="display:none; overflow-x:auto; max-height:65vh; overflow-y:auto;">
+                    <table class="table table-sm table-hover table-bordered mb-0" style="font-size:0.8125rem;">
+                        <thead class="table-light sticky-top" id="data-thead"></thead>
+                        <tbody id="data-tbody"></tbody>
+                    </table>
+                </div>
+                <div id="data-truncated" class="alert alert-info m-3 mb-2" style="display:none;">
+                    <i class="bi bi-info-circle me-1"></i>Showing first 500 rows. Download the CSV to view all data.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const reportId = new URLSearchParams(window.location.search).get('id');
+    if (!reportId) {
+        window.location.href = '/reports';
+        return;
+    }
+
+    let autoRefresh = null;
+
+    // Data viewer state
+    let _columns = [];
+    let _rows    = [];
+    let _sortCol = -1;
+    let _sortAsc = true;
+
+    await Promise.all([loadReport(), loadRuns()]);
+
+    document.getElementById('run-now-btn').addEventListener('click', async function () {
+        this.disabled = true;
+        try {
+            const r = await apiPost(`/api/reports/${reportId}/run`, {});
+            if (r.ok || r.status === 202) {
+                showToast('Run queued', 'success');
+                await loadRuns();
+            } else {
+                showToast('Failed to trigger run', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            this.disabled = false;
+        }
+    });
+
+    async function loadReport() {
+        try {
+            const report = await apiGet(`/api/reports/${reportId}`);
+            document.getElementById('report-name').textContent = report.name;
+            document.getElementById('report-subtitle').textContent = report.description || '';
+            document.title = report.name + ' — Cirrova';
+
+            document.getElementById('run-now-btn').disabled = false;
+
+            const typeMap = {
+                CostByResource:          'Cost by resource',
+                CostByResourceGroup:     'Cost by resource group',
+                CostByResourceType:      'Cost by resource type',
+                CostByCostCentre:        'Cost by cost centre',
+                CostByTag:               'Cost by tag',
+                NewlyDiscoveredResources:'Newly discovered resources',
+                ResourceInventory:       'Resource inventory',
+                ExpiredResources:        'Expired resources',
+                MissingMandatoryTags:    'Missing mandatory tags',
+                ResourcesByTag:          'Resources by tag',
+            };
+            document.getElementById('detail-type').textContent =
+                typeMap[report.reportType] || report.reportType;
+
+            // Schedule
+            const sched = report.schedule;
+            if (sched) {
+                const hour = (sched.hourUtc ?? 0).toString().padStart(2, '0') + ':00 UTC';
+                const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+                let schedText = sched.frequency;
+                if (sched.frequency === 'Daily')   schedText = `Daily at ${hour}`;
+                if (sched.frequency === 'Weekly')  schedText = `Weekly · ${days[sched.dayOfWeek ?? 1]} at ${hour}`;
+                if (sched.frequency === 'Monthly') schedText = `Monthly · day ${sched.dayOfMonth ?? 1} at ${hour}`;
+                document.getElementById('detail-schedule').textContent = schedText;
+            } else {
+                document.getElementById('detail-schedule').textContent = 'On demand';
+            }
+
+            // Filters summary
+            const def = report.definition || {};
+            const parts = [];
+            if (def.tenancyIds?.length)         parts.push(`${def.tenancyIds.length} tenant${def.tenancyIds.length > 1 ? 's' : ''}`);
+            if (def.subscriptionIds?.length)    parts.push(`${def.subscriptionIds.length} subscription${def.subscriptionIds.length > 1 ? 's' : ''}`);
+            if (def.resourceGroupNames?.length) parts.push(def.resourceGroupNames.join(', '));
+            if (def.groupByTagName)             parts.push(`grouped by "${def.groupByTagName}"`);
+            if (def.mandatoryTagKeys?.length)   parts.push(`mandatory tags: ${def.mandatoryTagKeys.join(', ')}`);
+            if (def.tagKey)                     parts.push(`tag "${def.tagKey}"` + (def.tagValues?.length ? ` = ${def.tagValues.join(' | ')}` : ''));
+            if (def.tagFilters && Object.keys(def.tagFilters).length > 0) {
+                const filterStr = Object.entries(def.tagFilters).map(([k, v]) => `${k}=${v}`).join(', ');
+                parts.push(`tags: ${filterStr}`);
+            }
+            const needsDateRange = ['CostByResource','CostByResourceGroup','CostByResourceType','NewlyDiscoveredResources'].includes(report.reportType);
+            if (needsDateRange && def.dateRangeDays) parts.push(`${def.dateRangeDays}-day window`);
+            document.getElementById('detail-filters').textContent = parts.length > 0 ? parts.join(' · ') : 'All resources';
+
+        } catch {
+            document.getElementById('report-name').textContent = 'Report not found';
+        }
+    }
+
+    async function loadRuns() {
+        const tbody = document.getElementById('runs-tbody');
+        try {
+            const runs = await apiGet(`/api/reports/${reportId}/runs?take=50`);
+
+            if (runs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><i class="bi bi-play-circle"></i><p>No runs yet. Click <strong>Run now</strong> to generate the first report.</p></div></td></tr>`;
+                stopAutoRefresh();
+                return;
+            }
+
+            tbody.innerHTML = runs.map(r => renderRunRow(r)).join('');
+
+            const hasActive = runs.some(r => r.status === 'Pending' || r.status === 'Running');
+            hasActive ? startAutoRefresh() : stopAutoRefresh();
+        } catch {
+            tbody.innerHTML = `<tr><td colspan="7" class="text-danger text-center p-3">Failed to load runs.</td></tr>`;
+        }
+    }
+
+    function renderRunRow(r) {
+        const canAct = r.hasResult && r.status === 'Completed';
+
+        const actionsMenu = canAct
+            ? `<div class="dropdown">
+                   <button class="btn btn-sm btn-outline-secondary btn-sm-icon"
+                           data-bs-toggle="dropdown"
+                           data-bs-popper-config='{"strategy":"fixed"}'
+                           aria-expanded="false">
+                       <i class="bi bi-three-dots-vertical"></i>
+                   </button>
+                   <ul class="dropdown-menu dropdown-menu-end">
+                       <li><a class="dropdown-item" href="#"
+                              onclick="viewRun('${escHtml(reportId)}','${escHtml(r.id)}');return false;">
+                           <i class="bi bi-table me-2"></i>View data</a></li>
+                       <li><hr class="dropdown-divider"></li>
+                       <li><a class="dropdown-item" href="#"
+                              onclick="downloadRunFile('${escHtml(reportId)}','${escHtml(r.id)}','csv',event)">
+                           <i class="bi bi-filetype-csv me-2"></i>Download CSV</a></li>
+                       <li><a class="dropdown-item" href="#"
+                              onclick="downloadRunFile('${escHtml(reportId)}','${escHtml(r.id)}','pdf',event)">
+                           <i class="bi bi-filetype-pdf me-2"></i>Download PDF</a></li>
+                       <li><a class="dropdown-item" href="#"
+                              onclick="downloadRunFile('${escHtml(reportId)}','${escHtml(r.id)}','xlsx',event)">
+                           <i class="bi bi-file-earmark-spreadsheet me-2"></i>Download Excel</a></li>
+                   </ul>
+               </div>`
+            : '';
+
+        const triggeredBy = r.triggeredByDisplayName
+            ? escHtml(r.triggeredByDisplayName)
+            : '<span class="text-muted">Scheduled</span>';
+
+        const size = r.fileSizeBytes != null
+            ? formatFileSize(r.fileSizeBytes)
+            : '—';
+
+        return `<tr>
+            <td>${runStatusBadge(r.status)}</td>
+            <td style="font-size:0.8125rem;">${formatDate(r.queuedAt)}</td>
+            <td style="font-size:0.8125rem;">${formatDuration(r.startedAt, r.completedAt)}</td>
+            <td style="font-size:0.8125rem;">${triggeredBy}</td>
+            <td style="font-size:0.8125rem;">${r.rowCount != null ? r.rowCount.toLocaleString() : '—'}</td>
+            <td style="font-size:0.8125rem;">${size}</td>
+            <td class="text-end">${actionsMenu}</td>
+        </tr>`;
+    }
+
+    function formatFileSize(bytes) {
+        if (bytes < 1024)       return bytes + ' B';
+        if (bytes < 1048576)    return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1048576).toFixed(1) + ' MB';
+    }
+
+    function startAutoRefresh() {
+        if (autoRefresh) return;
+        autoRefresh = setInterval(loadRuns, 6000);
+    }
+
+    function stopAutoRefresh() {
+        if (autoRefresh) { clearInterval(autoRefresh); autoRefresh = null; }
+    }
+
+    window.viewRun = async function (repId, runId) {
+        const modal = new bootstrap.Modal(document.getElementById('dataViewerModal'));
+        modal.show();
+
+        document.getElementById('data-loading').style.display = '';
+        document.getElementById('data-error').style.display = 'none';
+        document.getElementById('data-table-wrap').style.display = 'none';
+        document.getElementById('data-truncated').style.display = 'none';
+        document.getElementById('data-meta').textContent = '';
+        _columns = []; _rows = []; _sortCol = -1; _sortAsc = true;
+
+        try {
+            const data = await apiGet(`/api/reports/${repId}/runs/${runId}/data`);
+            _columns = data.columns;
+            _rows    = data.rows;
+
+            const shown = data.rows.length;
+            const total = data.totalRows;
+            document.getElementById('data-meta').textContent = data.truncated
+                ? `${shown.toLocaleString()} of ${total.toLocaleString()} rows`
+                : `${total.toLocaleString()} row${total !== 1 ? 's' : ''}`;
+
+            document.getElementById('data-loading').style.display = 'none';
+            renderDataTable();
+            document.getElementById('data-table-wrap').style.display = '';
+            if (data.truncated) document.getElementById('data-truncated').style.display = '';
+        } catch {
+            document.getElementById('data-loading').style.display = 'none';
+            const err = document.getElementById('data-error');
+            err.textContent = 'Failed to load report data.';
+            err.style.display = '';
+        }
+    };
+
+    function renderDataTable() {
+        const thead = document.getElementById('data-thead');
+        thead.innerHTML = '<tr>' + _columns.map((col, i) => {
+            const isNum = col.type === 'number';
+            const sortIcon = _sortCol === i
+                ? (_sortAsc ? '<i class="bi bi-caret-up-fill ms-1"></i>' : '<i class="bi bi-caret-down-fill ms-1"></i>')
+                : '<i class="bi bi-caret-up ms-1 text-muted opacity-25"></i>';
+            return `<th class="user-select-none${isNum ? ' text-end' : ''}"
+                        style="cursor:pointer;white-space:nowrap;"
+                        onclick="sortDataTable(${i})">${escHtml(col.name)}${sortIcon}</th>`;
+        }).join('') + '</tr>';
+
+        let displayRows = [..._rows];
+        if (_sortCol >= 0) {
+            const colType = _columns[_sortCol].type;
+            displayRows.sort((a, b) => {
+                const va = _sortValue(a[_sortCol], colType);
+                const vb = _sortValue(b[_sortCol], colType);
+                if (va < vb) return _sortAsc ? -1 : 1;
+                if (va > vb) return _sortAsc ?  1 : -1;
+                return 0;
+            });
+        }
+
+        const tbody = document.getElementById('data-tbody');
+        if (displayRows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="${_columns.length}" class="text-center text-muted p-3">No data</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = displayRows.map(row =>
+            '<tr>' + _columns.map((col, i) => {
+                const val = row[i] ?? '';
+                let display = escHtml(val);
+                if (col.type === 'date' && val) {
+                    try { display = new Date(val).toLocaleDateString(); } catch { /* keep raw */ }
+                }
+                return `<td${col.type === 'number' ? ' class="text-end"' : ''}>${display}</td>`;
+            }).join('') + '</tr>'
+        ).join('');
+    }
+
+    window.sortDataTable = function (colIndex) {
+        if (_sortCol === colIndex) { _sortAsc = !_sortAsc; }
+        else { _sortCol = colIndex; _sortAsc = true; }
+        renderDataTable();
+    };
+
+    function _sortValue(val, type) {
+        if (val == null || val === '') return type === 'number' ? -Infinity : '';
+        if (type === 'number') return parseFloat(val) || 0;
+        if (type === 'date')   return new Date(val).getTime() || 0;
+        return val.toLowerCase();
+    }
+
+    // CSV / PDF / Excel download — streamed from the API with auth, saved via blob URL
+    window.downloadRunFile = async function (repId, runId, format, e) {
+        e.preventDefault();
+        showToast(`Generating ${format.toUpperCase()}…`, 'info', 8000);
+        try {
+            const response = await apiFetch(`/api/reports/${repId}/runs/${runId}/download/${format}`);
+            if (!response.ok) {
+                showToast(`Failed to generate ${format.toUpperCase()}`, 'error');
+                return;
+            }
+            const blob = await response.blob();
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            // Use the filename from Content-Disposition if present
+            const disposition = response.headers.get('Content-Disposition') || '';
+            const match = disposition.match(/filename[^;=\n]*=['"]?([^'";\n]+)['"]?/i);
+            a.download = match ? match[1].trim() : `report.${format}`;
+            a.href = url;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        } catch {
+            showToast(`Failed to generate ${format.toUpperCase()}`, 'error');
+        }
+    };
+
+    function escHtml(str) {
+        if (str == null) return '';
+        return String(str)
+            .replace(/&/g,'&amp;')
+            .replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;');
+    }
+});
+</script>
+}

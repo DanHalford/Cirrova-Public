@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;color:#1a2b45;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.08);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:#0a1628;padding:20px 32px;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:middle;">
+                  <img src="{{asset_base_url}}/images/cirrova-full-dark.svg" alt="Cirrova" height="26" style="display:block;">
+                </td>
+                <td style="vertical-align:middle;text-align:right;">
+                  <span style="font-size:13px;color:rgba(168,196,224,0.85);letter-spacing:0.02em;">Budget alert</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Hero -->
+        <tr>
+          <td style="padding:32px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="width:84px;vertical-align:top;padding-right:20px;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:72px;height:72px;background:#fff0ee;border-radius:16px;text-align:center;vertical-align:middle;font-size:32px;line-height:72px;">
+                        &#9888;
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:26px;font-weight:700;color:#1a2b45;line-height:1.2;margin-bottom:6px;">{{AlertTitle}}</div>
+                  <div style="font-size:15px;color:#374151;line-height:1.5;margin-bottom:4px;"><strong>{{BudgetName}}</strong> is at <strong style="color:#dc2626;">{{PercentUsed}}</strong> of the {{Period}} budget.</div>
+                  <div style="font-size:14px;color:#6b7280;">Current spend: <strong style="color:#dc2626;">{{CurrentSpend}}</strong> of {{BudgetAmount}}</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Divider -->
+        <tr>
+          <td style="padding:24px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%"><tr><td style="border-top:1px solid #e5e7eb;font-size:0;">&nbsp;</td></tr></table>
+          </td>
+        </tr>
+
+        <!-- Greeting -->
+        <tr>
+          <td style="padding:20px 32px 0;">
+            <div style="font-size:15px;font-weight:700;color:#1a2b45;margin-bottom:4px;">Hi {{RecipientName}},</div>
+            <div style="font-size:14px;color:#6b7280;line-height:1.6;">Your budget alert threshold has been reached.</div>
+          </td>
+        </tr>
+
+        <!-- Info grid -->
+        <tr>
+          <td style="padding:20px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%" style="border:1px solid #e5e7eb;border-radius:10px;border-collapse:separate;border-spacing:0;overflow:hidden;">
+
+              <!-- Row 1 -->
+              <tr>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128196;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Budget</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{BudgetName}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128197;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Period</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{PeriodLabel}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Row 2 -->
+              <tr>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#9672;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Budget amount</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{BudgetAmount}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;border-bottom:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#fee2e2;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128200;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Current spend</div>
+                        <div style="font-size:14px;font-weight:700;color:#dc2626;">{{CurrentSpend}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Row 3 -->
+              <tr>
+                <td style="padding:16px;border-right:1px solid #e5e7eb;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#fee2e2;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#9685;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Current utilisation</div>
+                        <div style="font-size:14px;font-weight:700;color:#dc2626;">{{PercentUsed}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="padding:16px;width:50%;vertical-align:top;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:40px;vertical-align:middle;padding-right:10px;">
+                        <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#e8f0fb;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#127919;</td></tr></table>
+                      </td>
+                      <td style="vertical-align:top;">
+                        <div style="font-size:11px;color:#9ca3af;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:3px;">Alert threshold</div>
+                        <div style="font-size:14px;font-weight:700;color:#1a2b45;">{{Threshold}}</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+
+        <!-- Top contributors -->
+        <tr>
+          <td style="padding:16px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%" style="background:#fff5f5;border:1px solid #fecaca;border-radius:10px;">
+              <tr>
+                <td style="padding:16px 12px 16px 16px;vertical-align:top;width:52px;">
+                  <table cellpadding="0" cellspacing="0"><tr><td style="width:36px;height:36px;background:#fee2e2;border-radius:50%;text-align:center;vertical-align:middle;font-size:17px;line-height:36px;">&#128161;</td></tr></table>
+                </td>
+                <td style="padding:16px 12px;vertical-align:top;">
+                  <div style="font-size:13px;font-weight:700;color:#1a2b45;margin-bottom:4px;">What&#39;s driving spend?</div>
+                  <div style="font-size:13px;color:#4a5568;line-height:1.5;">{{TopContributors}}</div>
+                </td>
+                <td style="padding:16px 16px 16px 0;vertical-align:middle;text-align:right;white-space:nowrap;">
+                  <a href="{{AppUrl}}" style="font-size:13px;color:#dc2626;font-weight:600;text-decoration:none;">View breakdown &#8594;</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- CTA -->
+        <tr>
+          <td style="padding:28px 32px 8px;text-align:center;">
+            <a href="{{AppUrl}}" style="display:inline-block;background:#0a1628;color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:600;text-decoration:none;padding:14px 48px;border-radius:8px;letter-spacing:0.02em;">View in Cirrova &#8594;</a>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 32px 28px;text-align:center;">
+            <div style="font-size:13px;color:#9ca3af;">Log in to Cirrova to review your cost breakdown and take action.</div>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:20px 32px;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:middle;width:44px;padding-right:14px;">
+                  <img src="{{asset_base_url}}/images/cirrova-shield.svg" alt="Cirrova" height="36" style="display:block;">
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:12px;color:#9ca3af;line-height:1.7;">
+                    You are receiving this email because you are a recipient of a Cirrova budget alert.<br>
+                    To stop receiving these emails, <a href="{{AppUrl}}" style="color:#9ca3af;">ask your Cirrova administrator to update the budget alert settings</a>.
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

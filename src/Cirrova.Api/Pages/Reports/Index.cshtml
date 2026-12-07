@@ -1,0 +1,792 @@
+@page "/reports"
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<div class="page-header d-flex align-items-center justify-content-between mb-4">
+    <div>
+        <h1 style="font-size:1.375rem;">Reports</h1>
+        <div class="text-muted" style="font-size:0.8125rem;">Define, schedule and download data exports</div>
+    </div>
+    <button class="btn btn-primary btn-sm d-flex align-items-center gap-1" id="new-report-btn">
+        <i class="bi bi-plus-lg"></i> New report
+    </button>
+</div>
+
+<div class="data-table-wrapper">
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Type</th>
+                    <th>Schedule</th>
+                    <th>Last run</th>
+                    <th>Status</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="reports-tbody">
+                <tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── Designer modal ───────────────────────────────────────────────────────── -->
+<div class="modal fade" id="designerModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="designer-modal-title">New report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+
+                <!-- Step indicator -->
+                <div class="d-flex align-items-center justify-content-center mb-4 gap-0" id="step-indicator">
+                    <div class="step-pill active" id="step-pill-1">1 · Basics</div>
+                    <div class="step-connector"></div>
+                    <div class="step-pill" id="step-pill-2">2 · Filters</div>
+                    <div class="step-connector"></div>
+                    <div class="step-pill" id="step-pill-3">3 · Schedule</div>
+                </div>
+
+                <!-- Step 1: Basics -->
+                <div id="designer-step-1">
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Report name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="d-name" placeholder="e.g. Monthly cost by resource group" maxlength="200" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Description <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control" id="d-description" placeholder="Brief description of what this report covers" maxlength="1000" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Report type <span class="text-danger">*</span></label>
+                        <select class="form-select" id="d-type">
+                            <option value="CostByResource">Cost by resource — itemised cost per resource</option>
+                            <option value="CostByResourceGroup">Cost by resource group — totals per resource group</option>
+                            <option value="CostByResourceType">Cost by resource type — totals per resource type</option>
+                            <option value="CostByCostCentre">Cost by cost centre — totals grouped by cost-centre tag, by tenancy</option>
+                            <option value="CostByTag">Cost by tag — totals grouped by a chosen tag value</option>
+                            <option value="NewlyDiscoveredResources">Newly discovered resources — resources first seen within the date window</option>
+                            <option value="ResourceInventory">Resource inventory — full resource list without cost</option>
+                            <option value="ExpiredResources">Expired resources — resources past their expiry tag date, plus invalid tag values</option>
+                            <option value="MissingMandatoryTags">Missing mandatory tags — resources lacking one or more required tags</option>
+                            <option value="ResourcesByTag">Resources by tag — every resource with a chosen tag (and values), across tenants</option>
+                        </select>
+                        <div class="form-text">Determines the columns and grouping of the CSV output.</div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Filters -->
+                <div id="designer-step-2" class="d-none">
+                    <p class="text-muted mb-3" style="font-size:0.875rem;">
+                        Leave all filters blank to include every resource your account can access.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Tenants <span class="text-muted fw-normal">(optional)</span></label>
+                        <div class="filter-checklist" id="d-tenancies-list">
+                            <div class="text-muted" style="font-size:0.8125rem;padding:0.5rem;">Loading tenants…</div>
+                        </div>
+                        <div class="form-text">Only include resources from subscriptions within the selected tenants. Leave unchecked to include all.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Subscriptions <span class="text-muted fw-normal">(optional)</span></label>
+                        <div class="filter-checklist" id="d-subscriptions-list">
+                            <div class="text-muted" style="font-size:0.8125rem;padding:0.5rem;">Loading subscriptions…</div>
+                        </div>
+                        <div class="form-text">Only include resources from the selected subscriptions. Leave unchecked to include all.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Resource groups <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control" id="d-resource-groups" placeholder="rg-prod, rg-staging (comma-separated)" />
+                        <div class="form-text">Case-sensitive resource group names, separated by commas.</div>
+                    </div>
+                    <div class="mb-3" id="d-date-range-section">
+                        <label class="form-label fw-medium">Date range</label>
+                        <select class="form-select" id="d-date-range">
+                            <option value="7">Last 7 days</option>
+                            <option value="14">Last 14 days</option>
+                            <option value="30" selected>Last 30 days</option>
+                            <option value="60">Last 60 days</option>
+                            <option value="90">Last 90 days</option>
+                        </select>
+                        <div class="form-text" id="d-date-range-hint">Number of days of cost history to consider when computing averages.</div>
+                    </div>
+                    <div class="mb-3" id="d-group-by-tag-section">
+                        <label class="form-label fw-medium">Group by tag <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="d-group-by-tag" placeholder="e.g. environment" maxlength="200" />
+                        <div class="form-text">Tag key whose values define the grouping rows in the CSV.</div>
+                    </div>
+                    <div class="mb-3" id="d-mandatory-tags-section">
+                        <label class="form-label fw-medium">Mandatory tags <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control" id="d-mandatory-tags" placeholder="owner, department, platform, purpose (comma-separated)" />
+                        <div class="form-text">Leave blank to use your organisation's tag policy. A tag with a blank value counts as missing, and resource types that cannot carry tags are excluded automatically.</div>
+                    </div>
+                    <div class="mb-3" id="d-by-tag-section">
+                        <label class="form-label fw-medium">Tag key <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="d-by-tag-key" placeholder="e.g. platform" maxlength="512" />
+                        <label class="form-label fw-medium mt-2">Tag values <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control" id="d-by-tag-values" placeholder="payments, identity (comma-separated)" />
+                        <div class="form-text">Lists every resource carrying this tag, across all selected tenants. Leave values blank to include any value.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-medium">Tag filters <span class="text-muted fw-normal">(optional)</span></label>
+                        <input type="text" class="form-control" id="d-tag-filters" placeholder="environment=production, team=backend (comma-separated key=value pairs)" />
+                        <div class="form-text">Only include resources that carry all of the specified tag key=value pairs. Case-insensitive.</div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Schedule -->
+                <div id="designer-step-3" class="d-none">
+                    <div class="mb-3">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="d-schedule-enabled" role="switch" />
+                            <label class="form-check-label fw-medium" for="d-schedule-enabled">Schedule this report</label>
+                        </div>
+                        <div class="form-text">When enabled, the report runs automatically and sends an email to the selected recipients.</div>
+                    </div>
+
+                    <div id="schedule-fields" class="d-none">
+                        <hr class="my-3" />
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-medium">Frequency</label>
+                                <select class="form-select" id="d-frequency">
+                                    <option value="Daily">Daily</option>
+                                    <option value="Weekly">Weekly</option>
+                                    <option value="Monthly">Monthly</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4" id="day-of-week-col" style="display:none;">
+                                <label class="form-label fw-medium">Day of week</label>
+                                <select class="form-select" id="d-day-of-week">
+                                    <option value="1">Monday</option>
+                                    <option value="2">Tuesday</option>
+                                    <option value="3">Wednesday</option>
+                                    <option value="4">Thursday</option>
+                                    <option value="5">Friday</option>
+                                    <option value="6">Saturday</option>
+                                    <option value="0">Sunday</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4" id="day-of-month-col" style="display:none;">
+                                <label class="form-label fw-medium">Day of month</label>
+                                <select class="form-select" id="d-day-of-month">
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label fw-medium">Time (UTC)</label>
+                                <select class="form-select" id="d-hour-utc">
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-medium">Email recipients</label>
+                            <div id="d-recipients-picker"></div>
+                            <div class="form-text">Members who will receive an email notification when each scheduled run completes.</div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-medium">Attachment formats</label>
+                            <div class="d-flex gap-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="d-attach-csv" checked />
+                                    <label class="form-check-label" for="d-attach-csv">CSV</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="d-attach-pdf" />
+                                    <label class="form-check-label" for="d-attach-pdf">PDF</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="d-attach-xlsx" />
+                                    <label class="form-check-label" for="d-attach-xlsx">Excel (XLSX)</label>
+                                </div>
+                            </div>
+                            <div class="form-text">File formats to attach to the notification email. Select at least one.</div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-secondary btn-sm" id="designer-back-btn" style="visibility:hidden;">
+                    <i class="bi bi-chevron-left"></i> Back
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="designer-next-btn">
+                        Next <i class="bi bi-chevron-right"></i>
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm d-none" id="designer-save-btn">
+                        <span class="spinner-border spinner-border-sm me-1 d-none" id="designer-spinner"></span>
+                        Save report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Delete confirm modal ─────────────────────────────────────────────────── -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete report</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="delete-modal-body">
+                Are you sure? This will permanently delete the report and all its run history.
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="delete-confirm-btn">
+                    <span class="spinner-border spinner-border-sm me-1 d-none" id="delete-spinner"></span>
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const designerModal = new bootstrap.Modal(document.getElementById('designerModal'));
+    const deleteModal   = new bootstrap.Modal(document.getElementById('deleteModal'));
+
+    let currentStep     = 1;
+    let editingId       = null;  // null = create, guid = update
+    let pendingDeleteId = null;
+    let autoRefresh     = null;
+
+    const recipientPicker = new RecipientPicker('d-recipients-picker');
+
+    // Pre-populate day-of-month and hour selects
+    const domSel = document.getElementById('d-day-of-month');
+    for (let i = 1; i <= 28; i++) {
+        const o = document.createElement('option');
+        o.value = i; o.textContent = i;
+        domSel.appendChild(o);
+    }
+    const hourSel = document.getElementById('d-hour-utc');
+    for (let i = 0; i < 24; i++) {
+        const o = document.createElement('option');
+        o.value = i;
+        o.textContent = i.toString().padStart(2, '0') + ':00 UTC';
+        hourSel.appendChild(o);
+    }
+
+    await loadReports();
+
+    // ── New report button ──────────────────────────────────────────────────
+    document.getElementById('new-report-btn').addEventListener('click', async () => {
+        editingId = null;
+        document.getElementById('designer-modal-title').textContent = 'New report';
+        resetDesigner();
+        gotoStep(1);
+        designerModal.show();
+        await loadDesignerData();
+    });
+
+    // ── Report type change — update conditional field visibility ──────────
+    document.getElementById('d-type').addEventListener('change', () => {
+        if (currentStep === 2) gotoStep(2); // re-evaluate visibility
+    });
+
+    // ── Frequency change ───────────────────────────────────────────────────
+    document.getElementById('d-frequency').addEventListener('change', updateFrequencyVisibility);
+
+    // ── Schedule toggle ────────────────────────────────────────────────────
+    document.getElementById('d-schedule-enabled').addEventListener('change', function () {
+        document.getElementById('schedule-fields').classList.toggle('d-none', !this.checked);
+    });
+
+    // ── Step navigation ────────────────────────────────────────────────────
+    document.getElementById('designer-next-btn').addEventListener('click', advanceStep);
+    document.getElementById('designer-back-btn').addEventListener('click', retreatStep);
+
+    // ── Save ───────────────────────────────────────────────────────────────
+    document.getElementById('designer-save-btn').addEventListener('click', saveReport);
+
+    // ── Delete confirm ─────────────────────────────────────────────────────
+    document.getElementById('delete-confirm-btn').addEventListener('click', async function () {
+        if (!pendingDeleteId) return;
+        const btn     = this;
+        const spinner = document.getElementById('delete-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/reports/${pendingDeleteId}`);
+            if (r.ok || r.status === 204) {
+                deleteModal.hide();
+                showToast('Report deleted', 'success');
+                await loadReports();
+            } else {
+                showToast('Failed to delete report', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Load reports table ─────────────────────────────────────────────────
+    async function loadReports() {
+        const tbody = document.getElementById('reports-tbody');
+        try {
+            const reports = await apiGet('/api/reports');
+            if (reports.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><i class="bi bi-file-earmark-bar-graph"></i><p>No reports yet. Create your first report to get started.</p></div></td></tr>`;
+                return;
+            }
+            tbody.innerHTML = reports.map(r => renderReportRow(r)).join('');
+
+            const hasActive = reports.some(r =>
+                r.lastRun?.status === 'Pending' || r.lastRun?.status === 'Running');
+            if (hasActive) {
+                if (!autoRefresh) autoRefresh = setInterval(loadReports, 6000);
+            } else {
+                if (autoRefresh) { clearInterval(autoRefresh); autoRefresh = null; }
+            }
+        } catch {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-danger text-center p-3">Failed to load reports.</td></tr>`;
+        }
+    }
+
+    function renderReportRow(r) {
+        const typeLabel = reportTypeLabel(r.reportType);
+        const schedLabel = r.schedule
+            ? scheduleLabel(r.schedule)
+            : '<span class="text-muted">On demand</span>';
+        const lastRun = r.lastRun
+            ? `${runStatusBadge(r.lastRun.status)} <span class="text-muted ms-1" style="font-size:0.75rem;">${formatDate(r.lastRun.completedAt || r.lastRun.queuedAt)}</span>`
+            : '<span class="text-muted">Never</span>';
+        const enabledBadge = r.isEnabled
+            ? '<span class="badge bg-success bg-opacity-10 text-success" style="font-size:0.75rem;">active</span>'
+            : '<span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;">disabled</span>';
+
+        return `<tr>
+            <td>
+                <a href="/reports/detail?id=${escHtml(r.id)}" class="fw-medium text-decoration-none" style="font-size:0.875rem;">${escHtml(r.name)}</a>
+                ${r.description ? `<div class="text-muted" style="font-size:0.75rem;">${escHtml(r.description)}</div>` : ''}
+            </td>
+            <td style="white-space:nowrap;font-size:0.8125rem;">${escHtml(typeLabel)}</td>
+            <td style="font-size:0.8125rem;">${schedLabel}</td>
+            <td style="font-size:0.8125rem;">${lastRun}</td>
+            <td>${enabledBadge}</td>
+            <td class="text-end">
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary btn-sm-icon"
+                            data-bs-toggle="dropdown"
+                            data-bs-popper-config='{"strategy":"fixed"}'
+                            aria-expanded="false">
+                        <i class="bi bi-three-dots-vertical"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><a class="dropdown-item" href="#" onclick="triggerRun('${escHtml(r.id)}');return false;">
+                            <i class="bi bi-play-fill me-2"></i>Run now</a></li>
+                        <li><a class="dropdown-item" href="#" onclick="openEditModal('${escHtml(r.id)}');return false;">
+                            <i class="bi bi-pencil me-2"></i>Edit</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item text-danger" href="#" onclick="promptDelete('${escHtml(r.id)}');return false;">
+                            <i class="bi bi-trash3 me-2"></i>Delete</a></li>
+                    </ul>
+                </div>
+            </td>
+        </tr>`;
+    }
+
+    window.triggerRun = async function triggerRun(reportId) {
+        try {
+            const r = await apiPost(`/api/reports/${reportId}/run`, {});
+            if (r.ok || r.status === 202) {
+                showToast('Report run queued', 'success');
+                await loadReports();
+            } else {
+                showToast('Failed to trigger run', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        }
+    }
+
+    window.openEditModal = async function openEditModal(reportId) {
+        try {
+            const report = await apiGet(`/api/reports/${reportId}`);
+            editingId = reportId;
+            document.getElementById('designer-modal-title').textContent = 'Edit report';
+            resetDesigner();
+            populateDesigner(report);
+            gotoStep(1);
+            designerModal.show();
+            await loadDesignerData(report);
+        } catch {
+            showToast('Failed to load report', 'error');
+        }
+    }
+
+    window.promptDelete = function promptDelete(reportId) {
+        pendingDeleteId = reportId;
+        deleteModal.show();
+    };
+
+    // ── Designer helpers ───────────────────────────────────────────────────
+
+    function resetDesigner() {
+        document.getElementById('d-name').value          = '';
+        document.getElementById('d-description').value   = '';
+        document.getElementById('d-type').value          = 'CostByResource';
+        document.getElementById('d-resource-groups').value = '';
+        document.getElementById('d-date-range').value    = '30';
+        document.getElementById('d-group-by-tag').value  = '';
+        document.getElementById('d-mandatory-tags').value = '';
+        document.getElementById('d-by-tag-key').value    = '';
+        document.getElementById('d-by-tag-values').value = '';
+        document.getElementById('d-tag-filters').value   = '';
+        document.getElementById('d-schedule-enabled').checked = false;
+        document.getElementById('schedule-fields').classList.add('d-none');
+        document.getElementById('d-frequency').value     = 'Daily';
+        document.getElementById('d-day-of-week').value   = '1';
+        document.getElementById('d-day-of-month').value  = '1';
+        document.getElementById('d-hour-utc').value      = '6';
+        document.getElementById('d-attach-csv').checked  = true;
+        document.getElementById('d-attach-pdf').checked  = false;
+        document.getElementById('d-attach-xlsx').checked = false;
+        updateFrequencyVisibility();
+        // Clear checklists — will be repopulated by loadDesignerData
+        document.getElementById('d-tenancies-list').innerHTML =
+            '<div class="text-muted" style="font-size:0.8125rem;padding:0.5rem;">Loading tenants…</div>';
+        document.getElementById('d-subscriptions-list').innerHTML =
+            '<div class="text-muted" style="font-size:0.8125rem;padding:0.5rem;">Loading subscriptions…</div>';
+        recipientPicker.reset();
+    }
+
+    function populateDesigner(report) {
+        document.getElementById('d-name').value        = report.name || '';
+        document.getElementById('d-description').value = report.description || '';
+        document.getElementById('d-type').value        = report.reportType || 'CostByResource';
+
+        const def = report.definition || {};
+        // Tenancy selections are applied in loadDesignerData once the list is rendered
+        document.getElementById('d-resource-groups').value =
+            (def.resourceGroupNames || []).join(', ');
+        document.getElementById('d-date-range').value = def.dateRangeDays || 30;
+        document.getElementById('d-group-by-tag').value = def.groupByTagName || '';
+        document.getElementById('d-mandatory-tags').value = (def.mandatoryTagKeys || []).join(', ');
+        document.getElementById('d-by-tag-key').value = def.tagKey || '';
+        document.getElementById('d-by-tag-values').value = (def.tagValues || []).join(', ');
+
+        if (def.tagFilters && typeof def.tagFilters === 'object') {
+            document.getElementById('d-tag-filters').value =
+                Object.entries(def.tagFilters).map(([k, v]) => `${k}=${v}`).join(', ');
+        } else {
+            document.getElementById('d-tag-filters').value = '';
+        }
+
+        const sched = report.schedule;
+        if (sched) {
+            document.getElementById('d-schedule-enabled').checked = true;
+            document.getElementById('schedule-fields').classList.remove('d-none');
+            document.getElementById('d-frequency').value     = sched.frequency || 'Daily';
+            document.getElementById('d-day-of-week').value   = sched.dayOfWeek ?? 1;
+            document.getElementById('d-day-of-month').value  = sched.dayOfMonth ?? 1;
+            document.getElementById('d-hour-utc').value      = sched.hourUtc ?? 6;
+            const fmts = sched.attachmentFormats || ['Csv'];
+            document.getElementById('d-attach-csv').checked  = fmts.includes('Csv');
+            document.getElementById('d-attach-pdf').checked  = fmts.includes('Pdf');
+            document.getElementById('d-attach-xlsx').checked = fmts.includes('Xlsx');
+        }
+        updateFrequencyVisibility();
+    }
+
+    async function loadDesignerData(existingReport) {
+        const orgId = (getCurrentOrg() || {}).id;
+
+        const [tenancies, subs, org] = await Promise.all([
+            apiGet('/api/tenancies').catch(() => []),
+            apiGet('/api/subscriptions?take=200').catch(() => []),
+            orgId ? apiGet(`/api/organisations/${orgId}`).catch(() => null) : Promise.resolve(null)
+        ]);
+
+        const tenanciesArray   = Array.isArray(tenancies) ? tenancies : [];
+        const selectedTenancies = (existingReport?.definition?.tenancyIds) || [];
+
+        const tenanciesList = document.getElementById('d-tenancies-list');
+        if (tenanciesArray.length === 0) {
+            tenanciesList.innerHTML = '<div class="text-muted" style="font-size:0.8125rem;padding:0.5rem;">No tenants found.</div>';
+        } else {
+            tenanciesList.innerHTML = tenanciesArray.map(t => {
+                const checked = selectedTenancies.includes(t.id) ? 'checked' : '';
+                return `<label class="filter-checklist-item">
+                    <input type="checkbox" class="form-check-input tenancy-check" value="${escHtml(t.id)}" ${checked} />
+                    <span>${escHtml(t.name)}</span>
+                </label>`;
+            }).join('');
+        }
+
+        const subsArray   = subs.items ?? subs ?? [];
+        const selectedSubs = (existingReport?.definition?.subscriptionIds) || [];
+
+        const subsList = document.getElementById('d-subscriptions-list');
+        if (subsArray.length === 0) {
+            subsList.innerHTML = '<div class="text-muted" style="font-size:0.8125rem;padding:0.5rem;">No subscriptions found.</div>';
+        } else {
+            subsList.innerHTML = subsArray.map(s => {
+                const checked = selectedSubs.includes(s.subscriptionId) ? 'checked' : '';
+                return `<label class="filter-checklist-item">
+                    <input type="checkbox" class="form-check-input sub-check" value="${escHtml(s.subscriptionId)}" ${checked} />
+                    <span>${escHtml(s.name || s.subscriptionId)}</span>
+                </label>`;
+            }).join('');
+        }
+
+        const membersArray  = org?.members ?? [];
+        const selectedUsers = (existingReport?.schedule?.recipientUserIds) || [];
+        const currentUserId = (getCurrentUser() || {}).id;
+
+        recipientPicker.setMembers(membersArray);
+
+        // Pre-select: existing recipients, or the current user when creating a new report
+        const idsToSelect = selectedUsers.length > 0
+            ? selectedUsers
+            : (currentUserId ? [currentUserId] : []);
+        recipientPicker.setSelectedIds(idsToSelect);
+    }
+
+    function gotoStep(step) {
+        currentStep = step;
+        document.getElementById('designer-step-1').classList.toggle('d-none', step !== 1);
+        document.getElementById('designer-step-2').classList.toggle('d-none', step !== 2);
+        document.getElementById('designer-step-3').classList.toggle('d-none', step !== 3);
+
+        // Update step pills
+        [1, 2, 3].forEach(i => {
+            document.getElementById(`step-pill-${i}`).classList.toggle('active', i === step);
+            document.getElementById(`step-pill-${i}`).classList.toggle('done', i < step);
+        });
+
+        document.getElementById('designer-back-btn').style.visibility = step > 1 ? 'visible' : 'hidden';
+        document.getElementById('designer-next-btn').classList.toggle('d-none', step === 3);
+        document.getElementById('designer-save-btn').classList.toggle('d-none', step !== 3);
+
+        const type = document.getElementById('d-type').value;
+
+        // Date range: hide for types that don't use it
+        const hideDateRange = ['ResourceInventory', 'CostByCostCentre', 'CostByTag', 'ExpiredResources', 'MissingMandatoryTags', 'ResourcesByTag'].includes(type);
+        document.getElementById('d-date-range-section').classList.toggle('d-none', hideDateRange);
+        if (type === 'NewlyDiscoveredResources') {
+            document.getElementById('d-date-range-hint').textContent =
+                'Resources first seen within this window will be included.';
+        } else {
+            document.getElementById('d-date-range-hint').textContent =
+                'Number of days of cost history to consider when computing averages.';
+        }
+
+        // Group-by-tag: only visible for CostByTag
+        document.getElementById('d-group-by-tag-section').classList.toggle('d-none', type !== 'CostByTag');
+        document.getElementById('d-mandatory-tags-section').classList.toggle('d-none', type !== 'MissingMandatoryTags');
+        document.getElementById('d-by-tag-section').classList.toggle('d-none', type !== 'ResourcesByTag');
+    }
+
+    function advanceStep() {
+        if (currentStep === 1) {
+            const name = document.getElementById('d-name').value.trim();
+            if (!name) {
+                document.getElementById('d-name').focus();
+                showToast('Please enter a report name', 'error');
+                return;
+            }
+        }
+        if (currentStep === 2) {
+            const type = document.getElementById('d-type').value;
+            if (type === 'CostByTag') {
+                const tagKey = document.getElementById('d-group-by-tag').value.trim();
+                if (!tagKey) {
+                    document.getElementById('d-group-by-tag').focus();
+                    showToast('Please enter a tag name to group by', 'error');
+                    return;
+                }
+            }
+            if (type === 'ResourcesByTag' && !document.getElementById('d-by-tag-key').value.trim()) {
+                document.getElementById('d-by-tag-key').focus();
+                showToast('Please enter the tag key to report on', 'error');
+                return;
+            }
+        }
+        if (currentStep < 3) gotoStep(currentStep + 1);
+    }
+
+    function retreatStep() {
+        if (currentStep > 1) gotoStep(currentStep - 1);
+    }
+
+    function updateFrequencyVisibility() {
+        const freq = document.getElementById('d-frequency').value;
+        document.getElementById('day-of-week-col').style.display  = freq === 'Weekly'  ? '' : 'none';
+        document.getElementById('day-of-month-col').style.display = freq === 'Monthly' ? '' : 'none';
+    }
+
+    function buildPayload() {
+        const name        = document.getElementById('d-name').value.trim();
+        const description = document.getElementById('d-description').value.trim() || null;
+        const reportType  = document.getElementById('d-type').value;
+
+        const rgRaw = document.getElementById('d-resource-groups').value;
+        const resourceGroupNames = rgRaw
+            ? rgRaw.split(',').map(s => s.trim()).filter(Boolean)
+            : null;
+
+        const tenancyIds = Array.from(
+            document.querySelectorAll('.tenancy-check:checked')
+        ).map(el => el.value);
+
+        const subscriptionIds = Array.from(
+            document.querySelectorAll('.sub-check:checked')
+        ).map(el => el.value);
+
+        const groupByTagName = document.getElementById('d-group-by-tag').value.trim() || null;
+
+        const splitList = id => {
+            const items = document.getElementById(id).value.split(',').map(x => x.trim()).filter(Boolean);
+            return items.length > 0 ? items : null;
+        };
+        const mandatoryTagKeys = reportType === 'MissingMandatoryTags' ? splitList('d-mandatory-tags') : null;
+        const tagKey    = reportType === 'ResourcesByTag' ? (document.getElementById('d-by-tag-key').value.trim() || null) : null;
+        const tagValues = reportType === 'ResourcesByTag' ? splitList('d-by-tag-values') : null;
+
+        const tagFiltersRaw = document.getElementById('d-tag-filters').value;
+        let tagFilters = null;
+        if (tagFiltersRaw.trim()) {
+            tagFilters = {};
+            tagFiltersRaw.split(',').forEach(pair => {
+                const eqIdx = pair.indexOf('=');
+                if (eqIdx > 0) {
+                    const k = pair.slice(0, eqIdx).trim();
+                    const v = pair.slice(eqIdx + 1).trim();
+                    if (k) tagFilters[k] = v;
+                }
+            });
+            if (Object.keys(tagFilters).length === 0) tagFilters = null;
+        }
+
+        const definition = {
+            tenancyIds:         tenancyIds.length > 0 ? tenancyIds : null,
+            subscriptionIds:    subscriptionIds.length > 0 ? subscriptionIds : null,
+            resourceGroupNames: resourceGroupNames,
+            dateRangeDays:      parseInt(document.getElementById('d-date-range').value) || 30,
+            groupByTagName:     groupByTagName,
+            mandatoryTagKeys:   mandatoryTagKeys,
+            tagKey:             tagKey,
+            tagValues:          tagValues,
+            tagFilters:         tagFilters
+        };
+
+        let schedule = null;
+        if (document.getElementById('d-schedule-enabled').checked) {
+            const freq = document.getElementById('d-frequency').value;
+            const recipientUserIds = recipientPicker.getSelectedIds();
+            const attachmentFormats = [];
+            if (document.getElementById('d-attach-csv').checked)  attachmentFormats.push('Csv');
+            if (document.getElementById('d-attach-pdf').checked)  attachmentFormats.push('Pdf');
+            if (document.getElementById('d-attach-xlsx').checked) attachmentFormats.push('Xlsx');
+
+            schedule = {
+                frequency:         freq,
+                dayOfWeek:         freq === 'Weekly'  ? parseInt(document.getElementById('d-day-of-week').value)   : null,
+                dayOfMonth:        freq === 'Monthly' ? parseInt(document.getElementById('d-day-of-month').value)  : null,
+                hourUtc:           parseInt(document.getElementById('d-hour-utc').value),
+                recipientUserIds:  recipientUserIds,
+                attachmentFormats: attachmentFormats
+            };
+        }
+
+        return { name, description, reportType, definition, schedule };
+    }
+
+    async function saveReport() {
+        const btn     = document.getElementById('designer-save-btn');
+        const spinner = document.getElementById('designer-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+
+        try {
+            const payload = buildPayload();
+            let r;
+            if (editingId) {
+                // Map to UpdateReportRequest shape
+                const updatePayload = {
+                    name:          payload.name,
+                    description:   payload.description,
+                    definition:    payload.definition,
+                    schedule:      payload.schedule,
+                    isEnabled:     null,
+                    clearSchedule: payload.schedule === null
+                };
+                r = await apiPut(`/api/reports/${editingId}`, updatePayload);
+            } else {
+                r = await apiPost('/api/reports', payload);
+            }
+
+            if (r.ok || r.status === 201 || r.status === 204) {
+                designerModal.hide();
+                showToast(editingId ? 'Report updated' : 'Report created', 'success');
+                await loadReports();
+            } else {
+                const body = await r.json().catch(() => ({}));
+                showToast(body.error || body || 'Failed to save report', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    }
+
+    // ── Utilities ──────────────────────────────────────────────────────────
+
+    function reportTypeLabel(type) {
+        const map = {
+            CostByResource:          'Cost by resource',
+            CostByResourceGroup:     'Cost by resource group',
+            CostByResourceType:      'Cost by resource type',
+            CostByCostCentre:        'Cost by cost centre',
+            CostByTag:               'Cost by tag',
+            NewlyDiscoveredResources:'Newly discovered resources',
+            ResourceInventory:       'Resource inventory',
+            ExpiredResources:        'Expired resources',
+            MissingMandatoryTags:    'Missing mandatory tags',
+            ResourcesByTag:          'Resources by tag',
+        };
+        return map[type] || type;
+    }
+
+    function scheduleLabel(sched) {
+        if (!sched) return '';
+        const freq = sched.frequency;
+        const hour = (sched.hourUtc ?? 0).toString().padStart(2, '0') + ':00 UTC';
+        const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        if (freq === 'Daily')   return `Daily at ${escHtml(hour)}`;
+        if (freq === 'Weekly')  return `Weekly · ${days[sched.dayOfWeek ?? 1]} at ${escHtml(hour)}`;
+        if (freq === 'Monthly') return `Monthly · day ${sched.dayOfMonth ?? 1} at ${escHtml(hour)}`;
+        return freq;
+    }
+
+    function escHtml(str) {
+        if (str == null) return '';
+        return String(str)
+            .replace(/&/g,'&amp;')
+            .replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;');
+    }
+});
+</script>
+}

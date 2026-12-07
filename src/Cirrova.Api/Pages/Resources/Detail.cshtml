@@ -1,0 +1,1000 @@
+@page "/resources/{id}"
+@{
+    ViewData["Title"] = "Resource";
+}
+
+<!-- Page header -->
+<div class="page-header d-flex align-items-start justify-content-between gap-3 mb-4">
+    <div class="d-flex align-items-start gap-3 min-width-0">
+        <a href="/resources" class="btn btn-sm btn-outline-secondary flex-shrink-0 mt-1">
+            <i class="bi bi-arrow-left"></i>
+        </a>
+        <div class="min-width-0">
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <h1 class="mb-0" id="resource-name" style="font-size:1.375rem;">Loading…</h1>
+                <button id="btn-copy-name" class="copy-btn d-none" title="Copy name"><i class="bi bi-copy"></i></button>
+                <span id="resource-type-badge" class="badge bg-primary bg-opacity-10 text-primary d-none"
+                      style="font-size:0.75rem;font-weight:600;"></span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap" id="resource-breadcrumb" style="font-size:0.8125rem;color:#6b7280;">
+            </div>
+        </div>
+    </div>
+    <div class="d-flex gap-2 flex-shrink-0">
+        <a id="header-azure-link" href="#" class="btn btn-sm btn-outline-secondary d-none" target="_blank" rel="noopener noreferrer">
+            <i class="bi bi-box-arrow-up-right me-1"></i>Azure portal
+        </a>
+        <a id="header-rg-link" href="#" class="btn btn-sm btn-outline-secondary d-none">
+            <i class="bi bi-folder2 me-1"></i>Resource group
+        </a>
+        <button id="btn-favourite" class="btn btn-sm btn-outline-secondary d-none" onclick="toggleFavourite()" title="Add to favourites">
+            <i class="bi bi-star" id="fav-icon"></i>
+        </button>
+    </div>
+</div>
+
+<div class="row g-3">
+
+    <!-- ── Left column: identity + tags ─────────────────────────────────── -->
+    <div class="col-lg-5 d-flex flex-column gap-3">
+
+        <!-- Cost summary -->
+        <div class="detail-card">
+            <div class="detail-section-title">Cost</div>
+            <div id="cost-summary">
+                <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+            </div>
+        </div>
+
+        <!-- Properties -->
+        <div class="detail-card">
+            <div class="detail-section-title">Details</div>
+            <div id="properties-grid">
+                <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+            </div>
+        </div>
+
+        <!-- Active anomalies -->
+        <div class="detail-card d-none" id="anomalies-card">
+            <div class="detail-section-title">Active Anomalies</div>
+            <div id="anomalies-list"></div>
+        </div>
+
+        <!-- Active insights -->
+        <div class="detail-card d-none" id="insights-card">
+            <div class="detail-section-title">Insights</div>
+            <div id="insights-list"></div>
+        </div>
+
+        <!-- Type-specific configuration -->
+        <div class="detail-card d-none" id="type-details-card">
+            <div class="detail-section-title">Configuration</div>
+            <div id="type-details-grid"></div>
+        </div>
+
+        <!-- Tags -->
+        <div class="detail-card d-none" id="tags-card">
+            <div class="detail-section-title">Tags</div>
+            <div id="tags-list"></div>
+        </div>
+
+    </div>
+
+    <!-- ── Right column: charts ──────────────────────────────────────────── -->
+    <div class="col-lg-7 d-flex flex-column gap-3">
+
+        <!-- Cost history chart -->
+        <div class="detail-card" id="cost-chart-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div class="detail-section-title mb-0">Daily cost history</div>
+                <div class="btn-group btn-group-sm" id="period-toggle" role="group">
+                    <button type="button" class="btn btn-outline-secondary period-btn" data-days="30">30d</button>
+                    <button type="button" class="btn btn-outline-secondary period-btn active" data-days="90">90d</button>
+                    <button type="button" class="btn btn-outline-secondary period-btn" data-days="365">1y</button>
+                </div>
+            </div>
+            <div id="cost-chart-empty" class="empty-state d-none">
+                <i class="bi bi-bar-chart"></i>
+                <p>No cost history available for this resource.</p>
+            </div>
+            <div id="cost-chart-loading" class="loading-state d-none">
+                <div class="spinner-border spinner-border-sm"></div>
+            </div>
+            <canvas id="chart-cost-history" style="max-height:240px;"></canvas>
+        </div>
+
+        <!-- Performance metrics (snapshot pills) -->
+        <div class="detail-card d-none" id="metrics-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div class="detail-section-title mb-0">Performance metrics</div>
+                <div id="metrics-collected-at" style="font-size:0.75rem;color:#9ca3af;"></div>
+            </div>
+            <div id="metrics-grid" class="d-flex flex-column gap-2"></div>
+        </div>
+
+        <!-- Performance charts — single Metrics card, built dynamically -->
+        <div class="detail-card d-none" id="perf-charts-card">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <div class="detail-section-title mb-0">Metrics</div>
+                <div class="btn-group btn-group-sm" id="metrics-period-toggle" role="group">
+                    <button type="button" class="btn btn-outline-secondary active" data-days="1">24h</button>
+                    <button type="button" class="btn btn-outline-secondary" data-days="7">7d</button>
+                    <button type="button" class="btn btn-outline-secondary" data-days="30">30d</button>
+                </div>
+            </div>
+            <div id="perf-charts-container" class="d-flex flex-column gap-3"></div>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+<style>
+    .detail-section-title {
+        font-size: 0.8125rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #9ca3af;
+        margin-bottom: 0.875rem;
+    }
+    .prop-row {
+        display: grid;
+        grid-template-columns: 140px 1fr;
+        gap: 0.25rem 0.75rem;
+        align-items: baseline;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid #f3f4f6;
+    }
+    .prop-row:last-child { border-bottom: none; }
+    .prop-key {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: #6b7280;
+        white-space: nowrap;
+    }
+    .prop-val {
+        font-size: 0.875rem;
+        color: #111827;
+        word-break: break-all;
+    }
+    .prop-val.mono { font-family: monospace; font-size: 0.8125rem; }
+    .copy-btn {
+        color: #9ca3af;
+        background: none;
+        border: none;
+        padding: 0 0 0 0.35rem;
+        cursor: pointer;
+        font-size: 0.75rem;
+        vertical-align: middle;
+    }
+    .copy-btn:hover { color: #374151; }
+
+    .cost-stat { text-align: center; padding: 0.75rem 1rem; }
+    .cost-stat .cost-amount {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #059669;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.15;
+    }
+    .cost-stat .cost-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #9ca3af;
+        margin-top: 0.2rem;
+    }
+    .cost-divider { width: 1px; background: #f3f4f6; align-self: stretch; margin: 0.5rem 0; }
+
+    .metric-pill {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.4rem 0.75rem;
+        background: #f9fafb;
+        border-radius: 6px;
+        font-size: 0.8125rem;
+    }
+    .metric-pill .metric-label { color: #6b7280; font-weight: 500; }
+    .metric-pill .metric-val   { font-weight: 600; color: #111827; }
+    .metric-bar-wrap { height: 4px; border-radius: 2px; background: #e5e7eb; margin-top: 4px; overflow: hidden; }
+    .metric-bar      { height: 100%; border-radius: 2px; background: #3b82f6; transition: width 0.4s; }
+    .metric-bar.warn { background: #f59e0b; }
+    .metric-bar.danger { background: #ef4444; }
+
+    /* ── Dark mode ──────────────────────────────────────────────────────── */
+    [data-bs-theme="dark"] .prop-row { border-bottom-color: #334155; }
+    [data-bs-theme="dark"] .prop-key { color: #94a3b8; }
+    [data-bs-theme="dark"] .prop-val { color: #f1f5f9; }
+    [data-bs-theme="dark"] .copy-btn { color: #64748b; }
+    [data-bs-theme="dark"] .copy-btn:hover { color: #cbd5e1; }
+    [data-bs-theme="dark"] .cost-stat .cost-label { color: #94a3b8; }
+    [data-bs-theme="dark"] .cost-divider { background: #334155; }
+    [data-bs-theme="dark"] .metric-pill { background: #273447; }
+    [data-bs-theme="dark"] .metric-pill .metric-label { color: #94a3b8; }
+    [data-bs-theme="dark"] .metric-pill .metric-val { color: #f1f5f9; }
+    [data-bs-theme="dark"] .metric-bar-wrap { background: #0f172a; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const id = window.location.pathname.replace('/resources/', '').split('/')[0];
+    let costHistory       = [];
+    let costChart         = null;
+    let loadedEvents      = [];
+    let parsedResourceTags = null;
+    let activeDays        = 90;
+    let activePerfDays    = 1;
+
+    let resource;
+    try {
+        resource = await apiGet(`/api/resources/${encodeURIComponent(id)}`);
+    } catch (e) {
+        showNotFoundPage(
+            'Resource not found',
+            'This resource does not exist, or you do not have access to it.',
+            '/resources',
+            'Back to resources');
+        return;
+    }
+
+    try {
+        renderHeader(resource);
+        renderProperties(resource);
+        renderTypeDetails(resource);
+        renderTags(resource);
+        renderCostSummary(resource);
+        renderMetrics(resource);
+        initPerfCharts(resource.armResourceId);
+        parsedResourceTags = resource.tags || {};
+        const costResult = await fetchCostHistory(resource.armResourceId);
+        costHistory = costResult.history;
+        const _today0 = new Date(); _today0.setHours(0,0,0,0);
+        const _cutoff = new Date(_today0); _cutoff.setDate(_cutoff.getDate() - 364);
+        loadedEvents = await fetchEventsForChart(_cutoff.toISOString().slice(0,10) + 'T00:00:00', _today0.toISOString().slice(0,10) + 'T23:59:59');
+        renderChart(costHistory, activeDays);
+        updateCostSummaryFromHistory(costHistory, resource.currency || 'AUD', costResult.stats);
+        initFavourite(resource);
+        loadAnomaliesForResource(resource.armResourceId);
+        loadInsightsForResource(resource.armResourceId);
+    } catch (e) {
+        document.getElementById('properties-grid').innerHTML =
+            '<p class="text-danger mb-0" style="font-size:0.875rem;">Could not load resource details.</p>';
+    }
+
+    /* ── Favourites ───────────────────────────────────────────────── */
+    async function initFavourite(r) {
+        const btn = document.getElementById('btn-favourite');
+        btn.dataset.armId = r.armResourceId;
+        btn.dataset.name  = r.name;
+        btn.classList.remove('d-none');
+        const data = await apiGet(`/api/favourites/check?type=Resource&itemKey=${encodeURIComponent(r.armResourceId)}`);
+        btn.dataset.favId = data.id || '';
+        updateFavouriteButton(data.isFavourited);
+    }
+
+    // Period toggle (cost chart)
+    document.querySelectorAll('.period-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            activeDays = parseInt(this.dataset.days);
+            renderChart(costHistory, activeDays);
+        });
+    });
+
+    /* ── Header ─────────────────────────────────────────────────────── */
+    function renderHeader(r) {
+        document.title = `${r.name} — Cirrova`;
+        document.getElementById('resource-name').textContent = r.name;
+
+        const copyNameBtn = document.getElementById('btn-copy-name');
+        copyNameBtn.onclick = () => copyText(r.name, copyNameBtn);
+        copyNameBtn.classList.remove('d-none');
+
+        const typeBadge = document.getElementById('resource-type-badge');
+        typeBadge.textContent = r.resourceTypeFriendly || r.armResourceType?.split('/').pop() || '';
+        typeBadge.classList.remove('d-none');
+
+        const breadcrumb = document.getElementById('resource-breadcrumb');
+        const parts = [];
+        if (r.subscriptionName) parts.push(`<span>${escHtml(r.subscriptionName)}</span>`);
+        if (r.resourceGroup) {
+            parts.push(`<i class="bi bi-chevron-right" style="font-size:0.625rem;"></i>`);
+            parts.push(`<a href="/resources?resourceGroup=${encodeURIComponent(r.resourceGroup)}" class="text-decoration-none" style="color:#6b7280;">${escHtml(r.resourceGroup)}</a>`);
+        }
+        breadcrumb.innerHTML = parts.join(' ');
+
+        if (r.resourceGroup) {
+            const rgLink = document.getElementById('header-rg-link');
+            rgLink.href = `/resources?resourceGroup=${encodeURIComponent(r.resourceGroup)}`;
+            rgLink.classList.remove('d-none');
+        }
+
+        if (r.armResourceId) {
+            const azureLink = document.getElementById('header-azure-link');
+            azureLink.href = 'https://portal.azure.com/#resource' + r.armResourceId + '/overview';
+            azureLink.classList.remove('d-none');
+        }
+    }
+
+    /* ── Properties ──────────────────────────────────────────────────── */
+    function renderProperties(r) {
+        const rows = [
+            { key: 'Subscription',   val: r.subscriptionName,   mono: false },
+            { key: 'Resource group', val: r.resourceGroup,      mono: false },
+            { key: 'Location',       val: r.location, mono: false },
+            { key: 'Type',           val: r.armResourceType,    mono: true  },
+        ];
+
+        const armIdRow = `
+            <div class="prop-row">
+                <div class="prop-key">ARM resource ID</div>
+                <div class="prop-val mono">
+                    <span id="arm-id-text" style="word-break:break-all;">${escHtml(r.armResourceId || '—')}</span>
+                    ${r.armResourceId ? `<button class="copy-btn" onclick="copyText('${escHtml(r.armResourceId)}', this)" title="Copy"><i class="bi bi-copy"></i></button>` : ''}
+                </div>
+            </div>`;
+
+        document.getElementById('properties-grid').innerHTML =
+            rows.map(row => `
+                <div class="prop-row">
+                    <div class="prop-key">${escHtml(row.key)}</div>
+                    <div class="prop-val${row.mono ? ' mono' : ''}">${escHtml(row.val || '—')}</div>
+                </div>
+            `).join('') + armIdRow;
+    }
+
+    /* ── Type-specific details ───────────────────────────────────────── */
+    function renderTypeDetails(r) {
+        if (!r.typeDetails || Object.keys(r.typeDetails).length === 0) return;
+        const card = document.getElementById('type-details-card');
+        card.classList.remove('d-none');
+        document.getElementById('type-details-grid').innerHTML = Object.entries(r.typeDetails).map(([k, v]) => `
+            <div class="prop-row">
+                <div class="prop-key">${escHtml(k)}</div>
+                <div class="prop-val">${escHtml(v)}</div>
+            </div>
+        `).join('');
+    }
+
+    /* ── Performance metrics (snapshot pills) ───────────────────────── */
+    function renderMetrics(r) {
+        if (!r.typeMetrics || Object.keys(r.typeMetrics).length === 0) return;
+        const card = document.getElementById('metrics-card');
+        card.classList.remove('d-none');
+
+        if (r.metricsCollectedAt) {
+            document.getElementById('metrics-collected-at').textContent =
+                'Snapshot ' + formatDateShort(r.metricsCollectedAt);
+        }
+
+        const percentageKeys = new Set(['CPU avg %', 'CPU max %', 'Memory avg %', 'Memory max %', 'DTU avg %', 'Storage %']);
+
+        document.getElementById('metrics-grid').innerHTML = Object.entries(r.typeMetrics).map(([k, v]) => {
+            const isPercent = percentageKeys.has(k);
+            const formatted = isPercent ? v.toFixed(1) + '%' : v.toLocaleString(undefined, { maximumFractionDigits: 1 });
+            if (isPercent) {
+                const cls = v >= 90 ? 'danger' : v >= 70 ? 'warn' : '';
+                return `
+                    <div class="metric-pill flex-column align-items-stretch" style="gap:0;">
+                        <div class="d-flex justify-content-between">
+                            <span class="metric-label">${escHtml(k)}</span>
+                            <span class="metric-val">${formatted}</span>
+                        </div>
+                        <div class="metric-bar-wrap">
+                            <div class="metric-bar${cls ? ' ' + cls : ''}" style="width:${Math.min(v, 100)}%;"></div>
+                        </div>
+                    </div>`;
+            }
+            return `
+                <div class="metric-pill">
+                    <span class="metric-label">${escHtml(k)}</span>
+                    <span class="metric-val">${formatted}</span>
+                </div>`;
+        }).join('');
+    }
+
+    /* ── Performance charts (one card per category) ──────────────────── */
+    const METRIC_LABELS = {
+        'cpu_percent':             { label: 'Usage %',          unit: '%',     avgField: 'average', maxField: 'maximum' },
+        'memory_working_set_mb':   { label: 'Working set',      unit: ' MB',   avgField: 'average', maxField: 'maximum' },
+        'available_memory_mb':     { label: 'Available',        unit: ' MB',   avgField: 'average', minField: 'minimum' },
+        'memory_percent':          { label: 'Usage %',          unit: '%',     avgField: 'average', maxField: 'maximum' },
+        'dtu_percent':             { label: 'DTU %',            unit: '%',     avgField: 'average', maxField: 'maximum' },
+        'storage_percent':         { label: 'Storage %',        unit: '%',     avgField: 'average' },
+        'data_in_mb':              { label: 'Inbound',          unit: ' MB',   totalField: 'total' },
+        'data_out_mb':             { label: 'Outbound',         unit: ' MB',   totalField: 'total' },
+        'http_queue_length':       { label: 'HTTP queue',       unit: '',      avgField: 'average', maxField: 'maximum' },
+        'disk_read_ops_per_sec':   { label: 'Read IOPS',        unit: '/s',    avgField: 'average' },
+        'disk_write_ops_per_sec':  { label: 'Write IOPS',       unit: '/s',    avgField: 'average' },
+        'disk_read_bytes_per_sec': { label: 'Read throughput',  unit: ' MB/s', avgField: 'average', divisor: 1048576 },
+        'disk_write_bytes_per_sec':{ label: 'Write throughput', unit: ' MB/s', avgField: 'average', divisor: 1048576 },
+        'used_capacity_bytes':     { label: 'Used capacity',    unit: ' GB',   avgField: 'average', divisor: 1073741824 },
+        'transactions':            { label: 'Transactions',     unit: '',      totalField: 'total' },
+        'requests':                { label: 'Requests',         unit: '',      totalField: 'total' },
+        'response_time_ms':        { label: 'Response time',    unit: ' ms',   avgField: 'average' },
+        'runs_started':            { label: 'Runs started',     unit: '',      totalField: 'total' },
+        'runs_succeeded':          { label: 'Runs succeeded',   unit: '',      totalField: 'total' },
+        'runs_failed':             { label: 'Runs failed',      unit: '',      totalField: 'total' },
+        'runs_throttled':          { label: 'Throttled',        unit: '',      totalField: 'total' },
+        'action_latency_ms':       { label: 'Action latency',   unit: ' ms',   avgField: 'average' },
+        'trigger_latency_ms':      { label: 'Trigger latency',  unit: ' ms',   avgField: 'average' },
+        'function_execution_count':{ label: 'Executions',       unit: '',      totalField: 'total' },
+        'function_execution_units':{ label: 'Execution units',  unit: ' MB·ms',totalField: 'total' },
+    };
+
+    const METRIC_CATEGORIES = [
+        { key: 'cpu',        label: 'CPU',        metrics: ['cpu_percent'] },
+        { key: 'memory',     label: 'Memory',     metrics: ['memory_percent', 'memory_working_set_mb', 'available_memory_mb'] },
+        { key: 'disk',       label: 'Disk',       metrics: ['disk_read_ops_per_sec', 'disk_write_ops_per_sec', 'disk_read_bytes_per_sec', 'disk_write_bytes_per_sec', 'used_capacity_bytes'] },
+        { key: 'network',    label: 'Network',    metrics: ['data_in_mb', 'data_out_mb'] },
+        { key: 'database',   label: 'Database',   metrics: ['dtu_percent', 'storage_percent'] },
+        { key: 'http_queue', label: 'HTTP Queue', metrics: ['http_queue_length'] },
+        { key: 'requests',        label: 'Requests',        metrics: ['requests', 'transactions'] },
+        { key: 'workflow_runs',   label: 'Workflow Runs',   metrics: ['runs_started', 'runs_succeeded', 'runs_failed', 'runs_throttled'] },
+        { key: 'workflow_latency',label: 'Workflow Latency',metrics: ['action_latency_ms', 'trigger_latency_ms'] },
+        { key: 'fn_executions',   label: 'Executions',      metrics: ['function_execution_count', 'function_execution_units'] },
+    ];
+
+    async function initPerfCharts(armResourceId) {
+        if (!armResourceId) return;
+        try {
+            const available = await apiGet(
+                `/api/resources/metrics/available?armResourceId=${encodeURIComponent(armResourceId)}`
+            );
+            const found = new Set((available || []).filter(m => METRIC_LABELS[m]));
+            if (found.size === 0) return;
+
+            const perfCard  = document.getElementById('perf-charts-card');
+            const container = document.getElementById('perf-charts-container');
+            perfCard.classList.remove('d-none');
+
+            const chartSections = [];
+
+            // Wire up the shared period toggle
+            document.querySelectorAll('#metrics-period-toggle .btn').forEach(btn => {
+                btn.addEventListener('click', async function () {
+                    document.querySelectorAll('#metrics-period-toggle .btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    activePerfDays = parseInt(btn.dataset.days);
+                    for (const [state, section] of chartSections) {
+                        await loadCategoryChart(armResourceId, state, section);
+                    }
+                });
+            });
+
+            let isFirst = true;
+            for (const cat of METRIC_CATEGORIES) {
+                const catMetrics = cat.metrics.filter(m => found.has(m));
+                if (catMetrics.length === 0) continue;
+
+                const state   = { chart: null, activeMetric: catMetrics[0] };
+                const section = buildCategorySection(cat, catMetrics, armResourceId, state);
+                if (!isFirst) {
+                    section.style.cssText = 'border-top:1px solid #f3f4f6;padding-top:0.875rem;';
+                }
+                isFirst = false;
+                container.appendChild(section);
+                chartSections.push([state, section]);
+                await loadCategoryChart(armResourceId, state, section);
+            }
+        } catch { /* no metrics available — leave container empty */ }
+    }
+
+    function buildCategorySection(cat, metrics, armResourceId, state) {
+        const section = document.createElement('div');
+
+        // Header row
+        const header = document.createElement('div');
+        header.className = 'd-flex align-items-center justify-content-between mb-2';
+
+        const title = document.createElement('div');
+        title.style.cssText = 'font-size:0.8125rem;font-weight:600;color:#6b7280;';
+        title.textContent = cat.label;
+        header.appendChild(title);
+
+        // Metric tabs (only when there are multiple metrics in this category)
+        if (metrics.length > 1) {
+            const tabs = document.createElement('div');
+            tabs.className = 'btn-group btn-group-sm';
+            tabs.setAttribute('role', 'group');
+
+            for (const m of metrics) {
+                const info = METRIC_LABELS[m] || { label: m };
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-outline-secondary' + (m === state.activeMetric ? ' active' : '');
+                btn.textContent = info.label;
+                btn.addEventListener('click', async function () {
+                    tabs.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                    state.activeMetric = m;
+                    await loadCategoryChart(armResourceId, state, section);
+                });
+                tabs.appendChild(btn);
+            }
+            header.appendChild(tabs);
+        }
+
+        section.appendChild(header);
+
+        // Loading spinner
+        const loading = document.createElement('div');
+        loading.className = 'loading-state';
+        loading.innerHTML = '<div class="spinner-border spinner-border-sm"></div>';
+        section.appendChild(loading);
+
+        // Canvas
+        const canvas = document.createElement('canvas');
+        canvas.style.maxHeight = '180px';
+        canvas.className = 'd-none';
+        section.appendChild(canvas);
+
+        return section;
+    }
+
+    async function loadCategoryChart(armResourceId, state, card) {
+        const loading = card.querySelector('.loading-state');
+        const canvas  = card.querySelector('canvas');
+
+        loading.classList.remove('d-none');
+        canvas.classList.add('d-none');
+
+        const metric = state.activeMetric;
+        const days   = activePerfDays;
+
+        const data   = await apiGet(
+            `/api/resources/metrics?armResourceId=${encodeURIComponent(armResourceId)}&metric=${encodeURIComponent(metric)}&maxDays=${days}`
+        );
+        const points = data.points || [];
+        const info   = METRIC_LABELS[metric] || { label: metric, unit: '', avgField: 'average' };
+
+        const labels = points.map(p => {
+            const d = new Date(p.periodStart);
+            return days <= 1
+                ? d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+                : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        });
+
+        const primaryField = info.totalField || info.avgField || 'average';
+        const primaryLabel = info.totalField ? 'Total' : 'Avg';
+        const div          = info.divisor || 1;
+        const avgData      = points.map(p => p[primaryField] != null ? p[primaryField] / div : null);
+        const altField     = info.totalField ? null : (info.maxField || info.minField);
+        const altData      = altField ? points.map(p => p[altField] != null ? p[altField] / div : null) : null;
+        const altLabel     = info.maxField ? 'Max' : 'Min';
+        const isPercent    = info.unit === '%';
+
+        const datasets = [
+            {
+                label: primaryLabel,
+                data: avgData,
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59,130,246,0.1)',
+                borderWidth: 2,
+                pointRadius: 0,
+                fill: true,
+                tension: 0.3,
+                order: 2
+            }
+        ];
+        if (altData) {
+            datasets.push({
+                label: altLabel,
+                data: altData,
+                borderColor: isPercent ? '#ef4444' : '#10b981',
+                backgroundColor: 'transparent',
+                borderWidth: 1.5,
+                borderDash: [4, 2],
+                pointRadius: 0,
+                tension: 0.3,
+                order: 1
+            });
+        }
+
+        const allValues    = datasets.flatMap(ds => ds.data).filter(v => v != null);
+        const maxVal       = allValues.length ? Math.max(...allValues) : 0;
+        const decimalPlaces = isPercent ? (maxVal < 1 ? 2 : 1) : maxVal < 1 ? 2 : maxVal < 10 ? 1 : 0;
+        const fmt = v => v != null ? v.toFixed(decimalPlaces) + info.unit : '—';
+
+        if (state.chart) state.chart.destroy();
+        loading.classList.add('d-none');
+        canvas.classList.remove('d-none');
+
+        state.chart = new Chart(canvas, {
+            type: 'line',
+            data: { labels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        position: 'top', align: 'end',
+                        labels: { font: { size: 11 }, boxWidth: 12, padding: 12 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ${ctx.dataset.label}: ${fmt(ctx.raw)}`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { maxTicksLimit: days <= 1 ? 12 : days <= 7 ? 14 : 15, font: { size: 11 } }
+                    },
+                    y: {
+                        min: isPercent ? 0 : undefined,
+                        max: isPercent ? (maxVal > 75 ? 100 : undefined) : undefined,
+                        grid: { color: '#f3f4f6' },
+                        ticks: {
+                            font: { size: 11 },
+                            callback: v => fmt(v)
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /* ── Active anomalies ───────────────────────────────────────────── */
+    async function loadAnomaliesForResource(armResourceId) {
+        if (!armResourceId) return;
+        try {
+            const result = await apiGet(
+                `/api/anomalies?resourceArmId=${encodeURIComponent(armResourceId)}&status=Active&take=10`
+            );
+            const items = result.items ?? [];
+            if (items.length === 0) return;
+
+            const card = document.getElementById('anomalies-card');
+            card.classList.remove('d-none');
+
+            const SEVERITY_COLOR = { Critical: '#7f1d1d', High: '#ef4444', Medium: '#f97316', Low: '#6b7280' };
+            const SEVERITY_ICON  = { Critical: 'bi-exclamation-octagon-fill', High: 'bi-exclamation-triangle-fill', Medium: 'bi-exclamation-triangle', Low: 'bi-info-circle' };
+            const SEVERITY_BADGE = { Critical: 'badge badge-critical', High: 'badge bg-danger', Medium: 'badge bg-warning text-dark', Low: 'badge bg-secondary' };
+
+            document.getElementById('anomalies-list').innerHTML = items.map(a => {
+                const color = SEVERITY_COLOR[a.severity] ?? '#6b7280';
+                const icon  = SEVERITY_ICON[a.severity]  ?? 'bi-info-circle';
+                const badge = SEVERITY_BADGE[a.severity] ?? 'badge bg-secondary';
+                const increase = a.baselineDailyAverage > 0.001
+                    ? '+' + ((a.anomalyDailyAverage - a.baselineDailyAverage) / a.baselineDailyAverage * 100).toFixed(0) + '%'
+                    : null;
+                return `
+                    <div style="display:flex;align-items:flex-start;gap:0.625rem;padding:0.5rem 0;border-bottom:1px solid var(--bs-border-color);">
+                        <span style="color:${color};font-size:1rem;flex-shrink:0;padding-top:1px;"><i class="bi ${escHtml(icon)}"></i></span>
+                        <div style="flex:1;min-width:0;">
+                            <div style="font-size:0.8125rem;">
+                                <span class="${badge}" style="font-size:0.7rem;">${escHtml(a.severity)}</span>
+                                ${increase ? `<span class="ms-1 text-danger fw-semibold" style="font-size:0.8125rem;">${escHtml(increase)}</span>` : ''}
+                            </div>
+                            <div style="font-size:0.8125rem;color:var(--bs-body-color);margin-top:0.2rem;">${escHtml(a.detail)}</div>
+                            <div style="font-size:0.75rem;color:var(--bs-secondary-color);margin-top:0.15rem;">Detected ${formatDateShort(a.detectedAt)}</div>
+                        </div>
+                    </div>`;
+            }).join('');
+        } catch (_) {}
+    }
+
+    /* ── Active insights ────────────────────────────────────────────── */
+    async function loadInsightsForResource(armResourceId) {
+        if (!armResourceId) return;
+        try {
+            const result = await apiGet(
+                `/api/recommendations?resourceArmId=${encodeURIComponent(armResourceId)}&take=10`
+            );
+            const items = result.items ?? [];
+            if (items.length === 0) return;
+
+            const card = document.getElementById('insights-card');
+            card.classList.remove('d-none');
+
+            const CATEGORY_COLOR = {
+                OrphanedResource: '#ef4444', StoppedVm: '#f97316', OverProvisioned: '#eab308',
+                ScheduleOpportunity: '#3b82f6', ReservedInstanceOpportunity: '#8b5cf6',
+                UnusedResource: '#6b7280', HybridBenefitOpportunity: '#0ea5e9',
+            };
+            const CATEGORY_ICON = {
+                OrphanedResource: 'bi-trash3', StoppedVm: 'bi-stop-circle', OverProvisioned: 'bi-arrow-down-circle',
+                ScheduleOpportunity: 'bi-clock', ReservedInstanceOpportunity: 'bi-tag',
+                UnusedResource: 'bi-slash-circle', HybridBenefitOpportunity: 'bi-shield-check',
+            };
+            const CATEGORY_LABEL = {
+                OrphanedResource: 'Orphaned resource', StoppedVm: 'Stopped VM', OverProvisioned: 'Over-provisioned',
+                ScheduleOpportunity: 'Schedule opportunity', ReservedInstanceOpportunity: 'Reserved Instance',
+                UnusedResource: 'Unused resource', HybridBenefitOpportunity: 'Hybrid Benefit',
+            };
+            const SEVERITY_BADGE = { Critical: 'badge badge-critical', High: 'badge bg-danger', Medium: 'badge bg-warning text-dark', Low: 'badge bg-secondary' };
+
+            document.getElementById('insights-list').innerHTML = items.map(r => {
+                const color  = CATEGORY_COLOR[r.category] ?? '#6b7280';
+                const icon   = CATEGORY_ICON[r.category]  ?? 'bi-lightbulb';
+                const label  = CATEGORY_LABEL[r.category] ?? r.category;
+                const badge  = SEVERITY_BADGE[r.severity]  ?? 'badge bg-secondary';
+                const saving = r.estimatedMonthlySaving > 0
+                    ? `<span class="ms-1 text-success fw-semibold" style="font-size:0.8125rem;">~${formatCost(r.estimatedMonthlySaving, r.currency)}/mo</span>`
+                    : '';
+                return `
+                    <div class="d-flex align-items-start gap-2 py-2 border-bottom border-secondary-subtle">
+                        <span style="color:${color};font-size:1rem;flex-shrink:0;padding-top:1px;"><i class="bi ${escHtml(icon)}"></i></span>
+                        <div class="flex-grow-1 min-width-0">
+                            <div style="font-size:0.8125rem;">
+                                <span class="${badge}" style="font-size:0.7rem;">${escHtml(r.severity)}</span>
+                                <span class="ms-1 text-muted" style="font-size:0.8125rem;">${escHtml(label)}</span>
+                                ${saving}
+                            </div>
+                            <div class="text-body-secondary mt-1" style="font-size:0.8125rem;">${escHtml(r.detail)}</div>
+                        </div>
+                    </div>`;
+            }).join('');
+        } catch (_) {}
+    }
+
+    /* ── Tags ────────────────────────────────────────────────────────── */
+    function renderTags(r) {
+        const tags = r.tags || {};
+        const keys = Object.keys(tags);
+        if (keys.length === 0) return;
+
+        document.getElementById('tags-card').classList.remove('d-none');
+        document.getElementById('tags-list').innerHTML = keys.map(k =>
+            `<span class="tag-badge">${escHtml(k)}<span style="opacity:0.5;margin:0 3px;">=</span>${escHtml(tags[k])}</span>`
+        ).join('');
+    }
+
+    /* ── Cost summary ─────────────────────────────────────────────────── */
+
+    // Recalculates cost stats using server-computed values when available,
+    // falling back to calendar-day averaging over the history array.
+    function updateCostSummaryFromHistory(history, currency, stats) {
+        if (!history || history.length === 0) return;
+
+        // Use rolling 7-day avg to stay consistent with the chart's orange line.
+        // Fall back to lifetime avg when the 7-day window is all zeros.
+        const rollingAvg = stats?.rollingSevenDayAvg ?? 0;
+        const lifetimeAvg = stats?.avgDailyLifetime
+            ?? (history.reduce((s, h) => s + h.cost, 0) / Math.max(1, Math.round((new Date() - new Date(history[0].date + 'T00:00:00')) / 86400000) + 1));
+        const avgDaily = rollingAvg > 0 ? rollingAvg : lifetimeAvg;
+        const estMonthly = avgDaily * (365.25 / 12);
+
+        const last30 = stats?.last30DayTotal ?? null;
+        const last30Days = stats?.last30DayWindowDays ?? 30;
+        const last30Label = last30 !== null && last30Days < 30
+            ? `<div style="font-size:0.7rem;color:#9ca3af;margin-top:0.1rem;">${last30Days}d of data</div>`
+            : '';
+
+        document.getElementById('cost-summary').innerHTML = `
+            <div class="d-flex align-items-stretch">
+                <div class="cost-stat flex-grow-1">
+                    <div class="cost-amount">${last30 !== null ? (formatCost(last30, currency) || '—') : '—'}</div>
+                    <div class="cost-label">Last 30 days</div>
+                    ${last30Label}
+                </div>
+                <div class="cost-divider"></div>
+                <div class="cost-stat flex-grow-1">
+                    <div class="cost-amount" style="font-size:1.25rem;">${formatCost(avgDaily, currency) || '—'}</div>
+                    <div class="cost-label">Avg. per day</div>
+                </div>
+                <div class="cost-divider"></div>
+                <div class="cost-stat flex-grow-1">
+                    <div class="cost-amount" style="font-size:1.25rem;">${formatCost(estMonthly, currency)}</div>
+                    <div class="cost-label">Est. monthly</div>
+                </div>
+            </div>`;
+    }
+
+    function renderCostSummary(r) {
+        const el = document.getElementById('cost-summary');
+        const currency = r.currency || 'AUD';
+
+        if (r.last30DayCost == null && r.estimatedMonthlyCost == null && r.avgDailyCost == null) {
+            el.innerHTML = `
+                <div class="d-flex align-items-center gap-2 text-muted" style="font-size:0.875rem;">
+                    <i class="bi bi-info-circle"></i>
+                    No billing data collected yet. Trigger a run to gather cost information.
+                </div>`;
+            return;
+        }
+
+        el.innerHTML = `
+            <div class="d-flex align-items-stretch">
+                <div class="cost-stat flex-grow-1">
+                    <div class="cost-amount">${formatCost(r.estimatedMonthlyCost, currency) || '—'}</div>
+                    <div class="cost-label">Est. monthly</div>
+                </div>
+                <div class="cost-divider"></div>
+                <div class="cost-stat flex-grow-1">
+                    <div class="cost-amount" style="font-size:1.25rem;">${formatCost(r.avgDailyCost, currency) || '—'}</div>
+                    <div class="cost-label">Avg. per day</div>
+                </div>
+                <div class="cost-divider"></div>
+                <div class="cost-stat flex-grow-1">
+                    <div class="cost-amount" style="font-size:1.25rem;">${formatCost((r.avgDailyCost || 0) * 7, currency)}</div>
+                    <div class="cost-label">Avg. per week</div>
+                </div>
+            </div>`;
+    }
+
+    /* ── Cost history ─────────────────────────────────────────────────── */
+    async function fetchCostHistory(armResourceId) {
+        if (!armResourceId) return { history: [], stats: null };
+        try {
+            const response = await apiGet(
+                `/api/resources/cost-history?armResourceId=${encodeURIComponent(armResourceId)}&maxDays=365`
+            );
+            const history = (response?.history || []).sort((a, b) => a.date < b.date ? -1 : 1);
+            return { history, stats: response?.stats || null };
+        } catch {
+            return { history: [], stats: null };
+        }
+    }
+
+    function renderChart(history, days) {
+        const chartEl   = document.getElementById('chart-cost-history');
+        const emptyEl   = document.getElementById('cost-chart-empty');
+        const loadingEl = document.getElementById('cost-chart-loading');
+
+        emptyEl.classList.add('d-none');
+        loadingEl.classList.add('d-none');
+
+        if (history.length === 0) {
+            if (costChart) { costChart.destroy(); costChart = null; }
+            chartEl.style.display = 'none';
+            emptyEl.classList.remove('d-none');
+            return;
+        }
+
+        // Build a complete date range for the selected period, filling missing days with $0
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const cutoff = new Date(today); cutoff.setDate(cutoff.getDate() - (days - 1));
+
+        const byDate = {};
+        let currency = 'AUD';
+        for (const h of history) {
+            byDate[h.date] = h.cost;
+            if (h.currency) currency = h.currency;
+        }
+
+        const allDates = [];
+        for (let d = new Date(cutoff); d <= today; d.setDate(d.getDate() + 1)) {
+            allDates.push(d.toISOString().slice(0, 10));
+        }
+        const values = allDates.map(d => byDate[d] ?? 0);
+        const labels = allDates.map(d => formatDateShort(d));
+
+        chartEl.style.display = '';
+
+        const rolling = values.map((_, i) => {
+            const win = values.slice(Math.max(0, i - 6), i + 1);
+            return win.reduce((a, b) => a + b, 0) / 7;
+        });
+
+        if (costChart) costChart.destroy();
+        costChart = new Chart(chartEl, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: 'Daily cost',
+                        data: values,
+                        backgroundColor: 'rgba(59,130,246,0.35)',
+                        borderColor: 'rgba(59,130,246,0.6)',
+                        borderWidth: 1,
+                        borderRadius: 2,
+                        order: 2
+                    },
+                    {
+                        label: '7-day avg',
+                        data: rolling,
+                        type: 'line',
+                        borderColor: '#f59e0b',
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.4,
+                        order: 1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: {
+                        position: 'top',
+                        align: 'end',
+                        labels: { font: { size: 11 }, boxWidth: 12, padding: 12 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ${ctx.dataset.label}: ${formatCost(ctx.raw, currency) || ctx.raw}`
+                        }
+                    },
+                    annotation: { annotations: buildEventAnnotations(loadedEvents, allDates, parsedResourceTags) }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: {
+                            maxTicksLimit: days <= 30 ? 15 : days <= 90 ? 13 : 12,
+                            font: { size: 11 }
+                        }
+                    },
+                    y: {
+                        grid: { color: '#f3f4f6' },
+                        ticks: {
+                            font: { size: 11 },
+                            callback: v => formatCost(v, currency)
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+});
+
+
+function updateFavouriteButton(isFavourited) {
+    const icon = document.getElementById('fav-icon');
+    const btn  = document.getElementById('btn-favourite');
+    if (isFavourited) {
+        icon.className = 'bi bi-star-fill';
+        btn.title = 'Remove from favourites';
+        btn.classList.replace('btn-outline-secondary', 'btn-warning');
+    } else {
+        icon.className = 'bi bi-star';
+        btn.title = 'Add to favourites';
+        btn.classList.replace('btn-warning', 'btn-outline-secondary');
+    }
+}
+
+window.toggleFavourite = async function () {
+    const btn   = document.getElementById('btn-favourite');
+    if (btn.disabled) return;
+    const armId = btn.dataset.armId;
+    const name  = btn.dataset.name;
+    const favId = btn.dataset.favId;
+
+    btn.disabled = true;
+    if (favId) {
+        updateFavouriteButton(false);
+        try {
+            const r = await apiDelete(`/api/favourites/${favId}`);
+            if (r.ok || r.status === 404) {
+                btn.dataset.favId = '';
+                showToast('Removed from favourites', 'info');
+            } else {
+                updateFavouriteButton(true);
+            }
+        } catch { updateFavouriteButton(true); }
+    } else {
+        updateFavouriteButton(true);
+        try {
+            const r = await apiPost('/api/favourites', { type: 'Resource', itemKey: armId, displayName: name });
+            if (r.ok) {
+                const data = await r.json();
+                btn.dataset.favId = data.id || '';
+                showToast('Added to favourites', 'success');
+            } else {
+                updateFavouriteButton(false);
+            }
+        } catch { updateFavouriteButton(false); }
+    }
+    btn.disabled = false;
+};
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

@@ -1,0 +1,144 @@
+@page "/setup"
+@{
+    Layout = "_LoginLayout";
+    ViewData["Title"] = "Set up Cirrova";
+}
+
+<div class="auth-card">
+    <h1 class="h5 fw-bold text-center mb-1">Set up Cirrova</h1>
+    <p class="text-center text-muted mb-4" style="font-size:0.875rem;">
+        Create your organisation and its owner account. This page is only available until setup is complete.
+    </p>
+
+    <div id="setup-error" class="alert alert-danger d-none" role="alert"></div>
+
+    <form id="setup-form" class="d-none" novalidate>
+        <div class="mb-3">
+            <label for="org-name" class="form-label">Organisation name</label>
+            <input type="text" class="form-control" id="org-name" maxlength="200" required autocomplete="organization" />
+        </div>
+        <div class="mb-3">
+            <label for="display-name" class="form-label">Your name</label>
+            <input type="text" class="form-control" id="display-name" maxlength="200" required autocomplete="name" />
+        </div>
+        <div class="mb-3">
+            <label for="email" class="form-label">Email</label>
+            <input type="email" class="form-control" id="email" maxlength="320" required autocomplete="username" />
+        </div>
+        <div class="mb-3">
+            <label for="password" class="form-label">Password</label>
+            <input type="password" class="form-control" id="password" required minlength="12" autocomplete="new-password" />
+            <div class="form-text">At least 12 characters.</div>
+        </div>
+        <div class="mb-3">
+            <label for="confirm-password" class="form-label">Confirm password</label>
+            <input type="password" class="form-control" id="confirm-password" required minlength="12" autocomplete="new-password" />
+        </div>
+        <div class="mb-4 d-none" id="setup-token-group">
+            <label for="setup-token" class="form-label">Setup token</label>
+            <input type="password" class="form-control" id="setup-token" autocomplete="off" />
+            <div class="form-text">The setup code from first-run setup, or the value of <code>Cirrova:Setup:Token</code> in this install's configuration.</div>
+        </div>
+        <button type="submit" class="btn btn-primary w-100" id="setup-btn">
+            <span id="setup-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+            Create organisation
+        </button>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+    (async function () {
+        const form    = document.getElementById('setup-form');
+        const errorEl = document.getElementById('setup-error');
+        let tokenRequired = false;
+
+        function showError(message) {
+            errorEl.textContent = message;
+            errorEl.classList.remove('d-none');
+        }
+
+        try {
+            const status = await fetch('/api/auth/setup').then(r => r.json());
+            if (!status.required) {
+                window.location.replace('/login');
+                return;
+            }
+            tokenRequired = status.tokenRequired;
+            if (tokenRequired) {
+                document.getElementById('setup-token-group').classList.remove('d-none');
+                // The first-run wizard hands over the setup code it was given.
+                let handedOver = null;
+                try { handedOver = sessionStorage.getItem('cirrova.setupToken'); } catch { }
+                if (handedOver) document.getElementById('setup-token').value = handedOver;
+            }
+            form.classList.remove('d-none');
+            document.getElementById('org-name').focus();
+        } catch {
+            showError('Could not connect to the server. Please try again.');
+            return;
+        }
+
+        form.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            errorEl.classList.add('d-none');
+
+            const body = {
+                organisationName: document.getElementById('org-name').value.trim(),
+                displayName:      document.getElementById('display-name').value.trim(),
+                email:            document.getElementById('email').value.trim(),
+                password:         document.getElementById('password').value,
+                setupToken:       tokenRequired ? document.getElementById('setup-token').value : null,
+            };
+
+            if (!body.organisationName || !body.displayName || !body.email || !body.password) {
+                showError('Please fill in every field.');
+                return;
+            }
+            if (body.password.length < 12) {
+                showError('Password must be at least 12 characters.');
+                return;
+            }
+            if (body.password !== document.getElementById('confirm-password').value) {
+                showError('Passwords do not match.');
+                return;
+            }
+
+            const btn     = document.getElementById('setup-btn');
+            const spinner = document.getElementById('setup-spinner');
+            btn.disabled = true;
+            spinner.classList.remove('d-none');
+
+            try {
+                const r = await fetch('/api/auth/register', {
+                    method:  'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body:    JSON.stringify(body),
+                });
+
+                if (r.ok) {
+                    try { sessionStorage.removeItem('cirrova.setupToken'); } catch { }
+                    setAuth(await r.json());
+                    window.location.href = '/';
+                    return;
+                }
+
+                if (r.status === 409) {
+                    window.location.replace('/login');
+                    return;
+                }
+
+                const data = await r.json().catch(() => ({}));
+                showError(r.status === 429
+                    ? 'Too many attempts. Wait a minute and try again.'
+                    : data.error || 'Setup failed. Please try again.');
+            } catch {
+                showError('Could not connect to the server. Please try again.');
+            }
+
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        });
+    })();
+</script>
+}

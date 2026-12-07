@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>First-run setup — Cirrova</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="/css/site.css" />
+    <link rel="icon" href="/favicon.ico" />
+</head>
+<body class="auth-body">
+<div class="auth-split">
+    <main class="auth-main">
+        <img src="/images/cirrova-shield-light.svg" alt="" class="auth-bg-shield" aria-hidden="true" />
+        <span class="auth-brand">
+            <img src="/images/cirrova-full-light.svg" alt="Cirrova" class="auth-brand-logo" />
+        </span>
+
+        <div class="auth-container first-run-container">
+            <div class="auth-card">
+                <ol class="first-run-steps" aria-label="Setup steps">
+                    <li data-step-marker="code">Setup code</li>
+                    <li data-step-marker="database">Database</li>
+                    <li data-step-marker="site">Address and email</li>
+                    <li data-step-marker="finish">Finish</li>
+                </ol>
+
+                <div id="fr-error" class="alert alert-danger d-none" role="alert"></div>
+
+                <!-- Step 1: setup code -->
+                <form class="first-run-step" data-step="code" novalidate>
+                    <h1 class="h5 fw-bold mb-1">Set up Cirrova</h1>
+                    <p class="text-muted mb-4">
+                        This install has no database configured yet. The next few steps connect it to PostgreSQL
+                        and save the settings it needs to start.
+                    </p>
+                    <div class="mb-4">
+                        <label for="fr-token" class="form-label">Setup code</label>
+                        <input type="text" class="form-control" id="fr-token" autocomplete="off" spellcheck="false" required />
+                        <div class="form-text" id="fr-token-help">
+                            Printed in the server's console when Cirrova started (for Docker: <code>docker compose logs cirrova</code>).
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Continue</button>
+                </form>
+
+                <!-- Step 2: database -->
+                <form class="first-run-step d-none" data-step="database" novalidate>
+                    <h1 class="h5 fw-bold mb-1">Database</h1>
+                    <p class="text-muted mb-4">
+                        Cirrova keeps everything in one PostgreSQL database (version 14 or later). TimescaleDB is
+                        recommended for metrics and logs, but optional.
+                    </p>
+                    <div class="row g-2 mb-3">
+                        <div class="col-8">
+                            <label for="db-host" class="form-label">Host</label>
+                            <input type="text" class="form-control" id="db-host" required spellcheck="false" />
+                        </div>
+                        <div class="col-4">
+                            <label for="db-port" class="form-label">Port</label>
+                            <input type="number" class="form-control" id="db-port" min="1" max="65535" required />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="db-name" class="form-label">Database name</label>
+                        <input type="text" class="form-control" id="db-name" maxlength="63" required spellcheck="false" />
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label for="db-user" class="form-label">User</label>
+                            <input type="text" class="form-control" id="db-user" required spellcheck="false" autocomplete="off" />
+                        </div>
+                        <div class="col-6">
+                            <label for="db-password" class="form-label">Password</label>
+                            <input type="password" class="form-control" id="db-password" autocomplete="new-password" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label for="db-ssl" class="form-label">TLS</label>
+                        <select class="form-select" id="db-ssl">
+                            <option value="Prefer">Prefer (use TLS when the server offers it)</option>
+                            <option value="Require">Require</option>
+                            <option value="VerifyFull">Require, and verify the certificate</option>
+                            <option value="Disable">Disable</option>
+                        </select>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="db-create" checked />
+                        <label class="form-check-label" for="db-create">Create the database if it does not exist</label>
+                    </div>
+
+                    <div id="db-result" class="first-run-result d-none" role="status"></div>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="button" class="btn btn-outline-secondary" data-back>Back</button>
+                        <button type="button" class="btn btn-outline-primary flex-fill" id="db-test">
+                            <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                            Test connection
+                        </button>
+                        <button type="submit" class="btn btn-primary flex-fill" id="db-next" disabled>Next</button>
+                    </div>
+                </form>
+
+                <!-- Step 3: address and email -->
+                <form class="first-run-step d-none" data-step="site" novalidate>
+                    <h1 class="h5 fw-bold mb-1">Address and email</h1>
+                    <p class="text-muted mb-4">How people reach this install, and how it sends email.</p>
+
+                    <div class="mb-4">
+                        <label for="site-url" class="form-label">Public address</label>
+                        <input type="url" class="form-control" id="site-url" required spellcheck="false" />
+                        <div class="form-text">
+                            The URL people will use, e.g. <code>https://cirrova.example.com</code>. Emails link to it and
+                            passkeys are bound to its host name, so use the final address if you know it.
+                        </div>
+                    </div>
+
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="smtp-enabled" />
+                        <label class="form-check-label" for="smtp-enabled">Configure SMTP now</label>
+                        <div class="form-text">
+                            Needed for invitations, password resets and alerts. You can also set it later in configuration.
+                        </div>
+                    </div>
+
+                    <fieldset id="smtp-fields" class="d-none">
+                        <div class="row g-2 mb-3">
+                            <div class="col-8">
+                                <label for="smtp-host" class="form-label">SMTP server</label>
+                                <input type="text" class="form-control" id="smtp-host" spellcheck="false" />
+                            </div>
+                            <div class="col-4">
+                                <label for="smtp-port" class="form-label">Port</label>
+                                <input type="number" class="form-control" id="smtp-port" value="587" min="1" max="65535" />
+                            </div>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label for="smtp-user" class="form-label">User name</label>
+                                <input type="text" class="form-control" id="smtp-user" spellcheck="false" autocomplete="off" />
+                            </div>
+                            <div class="col-6">
+                                <label for="smtp-password" class="form-label">Password</label>
+                                <input type="password" class="form-control" id="smtp-password" autocomplete="new-password" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="smtp-security" class="form-label">Encryption</label>
+                            <select class="form-select" id="smtp-security">
+                                <option value="Auto">Automatic</option>
+                                <option value="StartTls">STARTTLS</option>
+                                <option value="SslOnConnect">TLS on connect (usually port 465)</option>
+                                <option value="None">None</option>
+                            </select>
+                        </div>
+                        <div class="form-text mb-2">Leave the user name empty for a relay that needs no sign-in. The sender address is set in the app afterwards.</div>
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="smtp-test">
+                            <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                            Test SMTP connection
+                        </button>
+                        <div id="smtp-result" class="first-run-result mt-2 d-none" role="status"></div>
+                    </fieldset>
+
+                    <div class="d-flex gap-2 mt-4">
+                        <button type="button" class="btn btn-outline-secondary" data-back>Back</button>
+                        <button type="submit" class="btn btn-primary flex-fill">Next</button>
+                    </div>
+                </form>
+
+                <!-- Step 4: review and finish -->
+                <form class="first-run-step d-none" data-step="finish" novalidate>
+                    <h1 class="h5 fw-bold mb-1">Ready to start</h1>
+                    <p class="text-muted mb-3">
+                        Cirrova will save these settings, create its tables and start. Next you create the
+                        organisation and its owner account.
+                    </p>
+                    <dl class="first-run-summary" id="fr-summary"></dl>
+                    <p class="form-text mb-4">
+                        A random session-signing key is generated and saved with these settings unless one is
+                        already configured. Settings in environment variables override the saved ones.
+                    </p>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary" data-back>Back</button>
+                        <button type="submit" class="btn btn-primary flex-fill" id="fr-finish">
+                            <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                            Save and start Cirrova
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Starting -->
+                <div class="first-run-step d-none text-center" data-step="starting">
+                    <div class="spinner-border text-primary mb-3" role="status"></div>
+                    <h1 class="h5 fw-bold mb-1">Starting Cirrova</h1>
+                    <p class="text-muted mb-0" id="fr-starting-text">
+                        Creating the database tables. This can take a minute on first start.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <aside class="auth-aside" aria-hidden="true">
+        <div class="auth-aside-inner">
+            <div class="auth-tip">
+                <h2 class="auth-tip-title">What you need</h2>
+                <p class="auth-tip-text">
+                    A PostgreSQL server and a user that owns the Cirrova database (or may create it). Optionally,
+                    an SMTP relay for email. Azure tenants are connected later, inside the app.
+                </p>
+            </div>
+        </div>
+    </aside>
+</div>
+<script src="/first-run/first-run.js"></script>
+</body>
+</html>

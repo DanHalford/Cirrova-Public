@@ -1,0 +1,38 @@
+@{
+    var path = Context.Request.Path.Value ?? "";
+}
+<nav class="org-subnav flex-shrink-0">
+    <div class="org-subnav-label">Profile</div>
+    <ul class="nav flex-column">
+        <li>
+            <a class="org-subnav-link @(path == "/settings/account" ? "active" : "")" href="/settings/account">
+                <i class="bi bi-person"></i>
+                <span>Profile</span>
+            </a>
+        </li>
+        <li>
+            <a class="org-subnav-link @(path.StartsWith("/settings/account/appearance") ? "active" : "")" href="/settings/account/appearance">
+                <i class="bi bi-palette"></i>
+                <span>Appearance</span>
+            </a>
+        </li>
+        <li>
+            <a class="org-subnav-link @(path.StartsWith("/settings/account/communications") ? "active" : "")" href="/settings/account/communications">
+                <i class="bi bi-envelope"></i>
+                <span>Communications</span>
+            </a>
+        </li>
+        <li>
+            <a class="org-subnav-link @(path.StartsWith("/settings/account/security") ? "active" : "")" href="/settings/account/security">
+                <i class="bi bi-shield-lock"></i>
+                <span>Security</span>
+            </a>
+        </li>
+        <li>
+            <a class="org-subnav-link @(path.StartsWith("/settings/account/roles") ? "active" : "")" href="/settings/account/roles">
+                <i class="bi bi-person-badge"></i>
+                <span>Roles &amp; permissions</span>
+            </a>
+        </li>
+    </ul>
+</nav>

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@(ViewData["Title"] != null ? ViewData["Title"] + " — Cirrova" : "Cirrova")</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="icon" href="/favicon.ico" />
+</head>
+<body>
+    <div class="d-flex" id="app-wrapper">
+        <!-- Sidebar -->
+        <nav id="sidebar" class="d-flex flex-column flex-shrink-0">
+            <a href="/" class="sidebar-brand d-flex align-items-center text-decoration-none">
+                <img src="/images/cirrova-full-dark.svg" alt="Cirrova" class="sidebar-brand-logo" />
+            </a>
+            <img id="sidebar-org-logo" class="sidebar-org-logo d-none" alt="" />
+
+            <ul class="nav flex-column mt-2">
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/" id="nav-dashboard">
+                        <i class="bi bi-speedometer2"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/favourites" id="nav-favourites">
+                        <i class="bi bi-star"></i>
+                        <span>Favourites</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2">
+                    <a class="nav-link sidebar-link" href="/subscriptions" id="nav-subscriptions">
+                        <i class="bi bi-layers"></i>
+                        <span>Subscriptions</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/resource-groups" id="nav-resource-groups">
+                        <i class="bi bi-folder2"></i>
+                        <span>Resource Groups</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/resources" id="nav-resources">
+                        <i class="bi bi-server"></i>
+                        <span>Resources</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2">
+                    <a class="nav-link sidebar-link" href="/cost-detail" id="nav-cost-detail">
+                        <i class="bi bi-graph-up"></i>
+                        <span>Cost Explorer</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/cost-centres" id="nav-cost-centres">
+                        <i class="bi bi-tags"></i>
+                        <span>Cost Centres</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2" id="nav-insights-item">
+                    <a class="nav-link sidebar-link" href="/insights" id="nav-insights">
+                        <i class="bi bi-lightbulb"></i>
+                        <span>Insights</span>
+                        <span class="sidebar-badge d-none" id="nav-insights-badge" title="Active insights"></span>
+                    </a>
+                </li>
+                <li class="nav-item" id="nav-anomalies-item">
+                    <a class="nav-link sidebar-link" href="/anomalies" id="nav-anomalies">
+                        <i class="bi bi-graph-up-arrow"></i>
+                        <span>Anomalies</span>
+                        <span class="sidebar-badge sidebar-badge-alert d-none" id="nav-anomalies-badge" title="Unacknowledged anomalies"></span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/events" id="nav-events">
+                        <i class="bi bi-calendar-event"></i>
+                        <span>Events</span>
+                    </a>
+                </li>
+                <li class="nav-item mt-2">
+                    <a class="nav-link sidebar-link" href="/budgets" id="nav-budgets">
+                        <i class="bi bi-piggy-bank"></i>
+                        <span>Budgets</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link sidebar-link" href="/reports" id="nav-reports">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                        <span>Reports</span>
+                    </a>
+                </li>
+            </ul>
+
+            <ul class="nav flex-column mt-3">
+                <li class="nav-item d-none" id="nav-org-settings-item">
+                    <a class="nav-link sidebar-link" href="/org-settings" id="nav-organisation">
+                        <i class="bi bi-people"></i>
+                        <span>Organisation Settings</span>
+                    </a>
+                </li>
+            </ul>
+
+            <div class="mt-auto">
+                <div class="dropend mb-1">
+                    <button type="button" id="helpDocsDropdown"
+                            class="btn nav-link sidebar-link w-100 text-start d-flex align-items-center gap-2 border-0"
+                            data-bs-toggle="dropdown" data-bs-display="static" aria-expanded="false">
+                        <i class="bi bi-question-circle" style="width:1rem;text-align:center;flex-shrink:0;font-size:0.9375rem;"></i>
+                        <span class="flex-grow-1">Help &amp; Docs</span>
+                        <i class="bi bi-chevron-right" style="font-size:0.7rem;opacity:0.5;"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-dark ms-1">
+                        <li>
+                            <a class="dropdown-item" href="https://github.com/DanHalford/Cirrova-Public#readme" target="_blank" rel="noopener noreferrer">
+                                <i class="bi bi-book me-2"></i>Documentation
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="https://github.com/DanHalford/Cirrova-Public/issues" target="_blank" rel="noopener noreferrer">
+                                <i class="bi bi-github me-2"></i>Report an issue
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="dropdown dropup sidebar-user">
+                    <button type="button"
+                            class="btn btn-link d-flex align-items-center gap-2 w-100 p-0 text-start"
+                            id="user-menu-btn" data-bs-toggle="dropdown" aria-expanded="false"
+                            style="text-decoration:none;">
+                        <div class="sidebar-avatar" id="user-avatar-initials">?</div>
+                        <div class="flex-grow-1 overflow-hidden">
+                            <div class="sidebar-user-name text-truncate" id="user-display-name">Loading...</div>
+                            <div class="sidebar-user-org text-truncate" id="user-org-name"></div>
+                        </div>
+                        <i class="bi bi-three-dots-vertical flex-shrink-0" style="color:var(--sidebar-section-label);"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-dark mb-2" aria-labelledby="user-menu-btn">
+                        <li>
+                            <a class="dropdown-item" href="/settings/account">
+                                <i class="bi bi-person me-2"></i>Profile
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <a class="dropdown-item" href="#" onclick="logout(); return false;">
+                                <i class="bi bi-box-arrow-right me-2"></i>Sign out
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main content -->
+        <div class="flex-grow-1 d-flex flex-column min-width-0" id="main-wrapper">
+            <div id="credential-failure-banner" class="d-none alert alert-danger rounded-0 mb-0 py-2 px-4 text-center" role="alert">
+                <i class="bi bi-exclamation-circle me-2"></i><span id="credential-failure-banner-message"></span>
+            </div>
+            <div id="main-content" class="flex-grow-1 p-4">
+                @RenderBody()
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Apply saved theme before paint to avoid flash
+        (function () {
+            const saved = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-bs-theme', saved);
+        })();
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <script src="~/js/api.js" asp-append-version="true"></script>
+    <script src="~/js/charts.js" asp-append-version="true"></script>
+    <script src="~/js/recipient-picker.js" asp-append-version="true"></script>
+    <script>
+        // Highlight active nav link
+        (function () {
+            const path = window.location.pathname;
+            const map = {
+                '/': 'nav-dashboard',
+                '/resources': 'nav-resources',
+                '/cost-detail': 'nav-cost-detail',
+                '/cost-centres': 'nav-cost-centres',
+                '/subscriptions': 'nav-subscriptions',
+                '/resource-groups': 'nav-resource-groups',
+                '/runs': 'nav-organisation',
+                '/favourites': 'nav-favourites',
+                '/insights': 'nav-insights',
+                '/reports': 'nav-reports',
+                '/anomalies': 'nav-anomalies',
+                '/budgets': 'nav-budgets',
+                '/events': 'nav-events',
+                '/org-settings': 'nav-organisation',
+            };
+            const key = Object.keys(map).reverse().find(k => path === k || (k !== '/' && path.startsWith(k)));
+            if (key) document.getElementById(map[key])?.classList.add('active');
+        })();
+
+        // Refresh the sidebar count badges. Exposed globally so pages can call it after an
+        // action that changes the counts (acknowledging an anomaly, dismissing an insight).
+        window.refreshNavBadges = async function () {
+            const apply = (el, count, label) => {
+                if (!el) return;
+                if (!count || count < 1) {
+                    el.classList.add('d-none');
+                    el.textContent = '';
+                    return;
+                }
+                el.textContent = count > 99 ? '99+' : String(count);
+                el.title = `${count} ${label}`;
+                el.classList.remove('d-none');
+            };
+
+            try {
+                const counts = await apiGet('/api/nav/badge-counts');
+                apply(document.getElementById('nav-anomalies-badge'), counts.anomalies, 'unacknowledged anomalies');
+                apply(document.getElementById('nav-insights-badge'), counts.insights, 'active insights');
+            } catch {
+                // Nav chrome only — leave the badges hidden rather than disturbing the page.
+            }
+        };
+
+        // Populate user and organisation details in the sidebar
+        document.addEventListener('DOMContentLoaded', function () {
+            if (!requireAuth()) return;
+            const user = getCurrentUser();
+            const org = getCurrentOrg();
+            if (user) {
+                document.getElementById('user-display-name').textContent = user.displayName || user.email;
+                const initials = (user.displayName || user.email || '?').split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+                document.getElementById('user-avatar-initials').textContent = initials;
+            }
+            if (org) {
+                document.getElementById('user-org-name').textContent = org.name;
+                if (org.hasLogo) {
+                    const logo = document.getElementById('sidebar-org-logo');
+                    logo.src = `/api/organisations/${org.id}/logo`;
+                    logo.alt = org.name;
+                    logo.classList.remove('d-none');
+                }
+            }
+
+            // Show Organisation Settings only for org owners
+            if (org?.isOwner) {
+                document.getElementById('nav-org-settings-item').classList.remove('d-none');
+            }
+
+            if (org && org.id) {
+                refreshNavBadges();
+
+                // Show credential failure banner to org owners only.
+                if (org.isOwner) {
+                    (async () => {
+                        try {
+                            const failures = await apiFetch('/api/tenancies/credential-failures');
+                            if (failures.ok) {
+                                const list = await failures.json();
+                                if (list.length > 0) {
+                                    const bannerEl = document.getElementById('credential-failure-banner');
+                                    const msgEl    = document.getElementById('credential-failure-banner-message');
+                                    if (list.length === 1) {
+                                        msgEl.innerHTML = `Azure credentials for <strong>${escHtml(list[0].name)}</strong> are failing. <a href="/org-settings/tenancies/${list[0].id}" class="alert-link fw-semibold ms-1">Fix now &rarr;</a>`;
+                                    } else {
+                                        const links = list.map(t => `<a href="/org-settings/tenancies/${t.id}" class="alert-link fw-semibold">${escHtml(t.name)}</a>`).join(', ');
+                                        msgEl.innerHTML = `Azure credentials are failing for ${list.length} tenants: ${links}`;
+                                    }
+                                    bannerEl.classList.remove('d-none');
+                                }
+                            }
+                        } catch {}
+                    })();
+                }
+            }
+        });
+    </script>
+    <script>
+        // Position the Help & Docs dropend menu using fixed coordinates so the
+        // sidebar's overflow-y: auto doesn't clip it.
+        document.addEventListener('DOMContentLoaded', function () {
+            const toggle = document.getElementById('helpDocsDropdown');
+            if (!toggle) return;
+            const menu = toggle.closest('.dropend').querySelector('.dropdown-menu');
+            toggle.addEventListener('show.bs.dropdown', function () {
+                const rect = toggle.getBoundingClientRect();
+                menu.style.position = 'fixed';
+                menu.style.top = rect.top + 'px';
+                menu.style.left = rect.right + 4 + 'px';
+                menu.style.transform = 'none';
+                menu.style.zIndex = '1055';
+            });
+            toggle.addEventListener('hidden.bs.dropdown', function () {
+                menu.style.position = '';
+                menu.style.top = '';
+                menu.style.left = '';
+            });
+        });
+    </script>
+    @RenderSection("Scripts", required: false)
+</body>
+</html>

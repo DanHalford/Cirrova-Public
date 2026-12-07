@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f0f4f8;font-family:'Segoe UI',Arial,sans-serif;color:#1a2b45;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0f4f8;padding:40px 16px;">
+    <tr><td align="center">
+      <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.08);">
+
+        <!-- Header -->
+        <tr>
+          <td style="background:#0a1628;padding:20px 32px;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:middle;">
+                  <img src="{{asset_base_url}}/images/cirrova-full-dark.svg" alt="Cirrova" height="26" style="display:block;">
+                </td>
+                <td style="vertical-align:middle;text-align:right;">
+                  <span style="font-size:13px;color:rgba(168,196,224,0.85);letter-spacing:0.02em;">Email configuration test</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Hero -->
+        <tr>
+          <td style="padding:32px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="width:84px;vertical-align:top;padding-right:20px;">
+                  <table cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="width:72px;height:72px;background:#f0fdf4;border-radius:16px;text-align:center;vertical-align:middle;font-size:32px;line-height:72px;">
+                        &#10003;
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:26px;font-weight:700;color:#1a2b45;line-height:1.2;margin-bottom:6px;">Email configured</div>
+                  <div style="font-size:15px;color:#374151;line-height:1.5;"><strong>{{organisation_name}}</strong> is correctly configured to send email.</div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Divider -->
+        <tr>
+          <td style="padding:24px 32px 0;">
+            <table cellpadding="0" cellspacing="0" width="100%"><tr><td style="border-top:1px solid #e5e7eb;font-size:0;">&nbsp;</td></tr></table>
+          </td>
+        </tr>
+
+        <!-- Body -->
+        <tr>
+          <td style="padding:20px 32px 28px;">
+            <div style="font-size:14px;color:#6b7280;line-height:1.7;">This is a test email from <strong style="color:#1a2b45;">Cirrova</strong>. Outbound email is working correctly from <strong style="color:#1a2b45;">{{sender_address}}</strong>.</div>
+          </td>
+        </tr>
+
+        <!-- Footer -->
+        <tr>
+          <td style="background:#f9fafb;border-top:1px solid #e5e7eb;padding:20px 32px;">
+            <table cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:middle;width:44px;padding-right:14px;">
+                  <img src="{{asset_base_url}}/images/cirrova-shield.svg" alt="Cirrova" height="36" style="display:block;">
+                </td>
+                <td style="vertical-align:middle;">
+                  <div style="font-size:12px;color:#9ca3af;line-height:1.7;">
+                    Internal notification — this email was sent as part of the Cirrova email configuration test.
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

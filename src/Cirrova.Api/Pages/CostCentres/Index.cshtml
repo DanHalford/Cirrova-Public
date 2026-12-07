@@ -1,0 +1,364 @@
+@page "/cost-centres"
+@{
+    ViewData["Title"] = "Cost Centres";
+}
+
+<div class="page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h1>Cost Centres</h1>
+        <div class="text-muted" id="cc-subtitle">Loading&hellip;</div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <select class="form-select form-select-sm" id="cc-tenancy-select" style="min-width:160px;">
+            <option value="">All tenants</option>
+        </select>
+        <select class="form-select form-select-sm" id="cc-tag-key-select" style="min-width:180px;">
+            <option value="">Select cost centre tag…</option>
+        </select>
+        <select class="form-select form-select-sm" id="cc-period-select" style="min-width:130px;">
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+            <option value="365">Last 12 months</option>
+        </select>
+    </div>
+</div>
+
+<!-- Stats row -->
+<div class="row g-3 mb-4" id="cc-stats-row" style="display:none!important;">
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Cost Centres</div>
+            <div class="stat-value" id="cc-stat-count">—</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Total Tracked Spend</div>
+            <div class="stat-value" id="cc-stat-total">—</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Largest Cost Centre</div>
+            <div class="stat-value text-truncate" id="cc-stat-top">—</div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="stat-card">
+            <div class="stat-label">Untagged Resources</div>
+            <div class="stat-value" id="cc-stat-untagged">—</div>
+            <div class="stat-delta" id="cc-stat-untagged-link"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart + table -->
+<div class="row g-3 mb-4" id="cc-chart-row" style="display:none!important;">
+    <div class="col-lg-5">
+        <div class="chart-card" style="height:340px;">
+            <div class="chart-title">Spend by cost centre</div>
+            <canvas id="cc-doughnut" style="max-height:280px;"></canvas>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="chart-card" style="height:340px;overflow:auto;">
+            <div class="chart-title">Top cost centres</div>
+            <div id="cc-bar-container" style="max-height:280px;overflow:auto;">
+                <canvas id="cc-bar"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cost centres table -->
+<div class="data-table-wrapper" id="cc-table-wrapper" style="display:none!important;">
+    <div class="data-table-header">
+        <h2>Cost centre detail</h2>
+    </div>
+    <div id="cc-table-body">
+        <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+    </div>
+</div>
+
+<!-- Empty / prompt state -->
+<div id="cc-empty-state" class="empty-state">
+    <i class="bi bi-tags"></i>
+    <p id="cc-empty-message">Select a tag key above to view cost centre spend.</p>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    let selectedTenancyId = null;
+    let selectedTagKey    = null;
+    let selectedDays      = 30;
+    let ccDoughnut        = null;
+    let ccBar             = null;
+    let cachedCurrency    = 'AUD';
+    let allTenancies      = [];
+
+    new MutationObserver(() => { if (selectedTagKey) renderCharts(window._ccData || []); })
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['data-bs-theme'] });
+
+    // Load tenancies
+    try {
+        allTenancies = await apiGet('/api/tenancies');
+        const sel = document.getElementById('cc-tenancy-select');
+        for (const t of allTenancies) {
+            const o = document.createElement('option');
+            o.value = t.id; o.textContent = t.name;
+            sel.appendChild(o);
+        }
+        if (allTenancies.length <= 1) sel.closest('div').classList.add('d-none');
+    } catch (e) { console.error('load tenancies', e); }
+
+    // Load tag keys and auto-detect cost centre tags
+    await loadTagKeys();
+
+    document.getElementById('cc-tenancy-select').addEventListener('change', async function () {
+        selectedTenancyId = this.value || null;
+        await loadTagKeys();
+        if (selectedTagKey) await loadData();
+    });
+
+    document.getElementById('cc-tag-key-select').addEventListener('change', async function () {
+        selectedTagKey = this.value || null;
+        if (selectedTagKey) await loadData();
+        else showEmptyState();
+    });
+
+    document.getElementById('cc-period-select').addEventListener('change', async function () {
+        selectedDays = parseInt(this.value, 10) || 30;
+        if (selectedTagKey) await loadData();
+    });
+
+    function getCostCentreKeyPrefixes() {
+        const relevant = selectedTenancyId
+            ? allTenancies.filter(t => t.id === selectedTenancyId)
+            : allTenancies;
+        return relevant
+            .map(t => t.costCentreTagPrefix)
+            .filter(p => p && p.trim())
+            .map(p => p.toLowerCase());
+    }
+
+    async function loadTagKeys() {
+        try {
+            const tags = await apiGet('/api/resource-tags' + buildQuery({ tenancyId: selectedTenancyId }));
+            const tagKeys = Object.keys(tags).sort();
+            const sel = document.getElementById('cc-tag-key-select');
+            const currentVal = sel.value;
+            // Preserve options except dynamic ones
+            while (sel.options.length > 1) sel.remove(1);
+            for (const key of tagKeys) {
+                const o = document.createElement('option');
+                o.value = key; o.textContent = key;
+                sel.appendChild(o);
+            }
+            // Auto-select a tag key matching the tenancy's configured cost centre tag prefix
+            const prefixes = getCostCentreKeyPrefixes();
+            const autoKey = prefixes.length > 0
+                ? tagKeys.find(k => prefixes.includes(k.toLowerCase()))
+                : null;
+            if (currentVal && tagKeys.includes(currentVal)) {
+                sel.value = currentVal;
+                selectedTagKey = currentVal;
+            } else if (autoKey) {
+                sel.value = autoKey;
+                selectedTagKey = autoKey;
+                await loadData();
+            } else {
+                selectedTagKey = null;
+                showEmptyState();
+            }
+        } catch (e) { console.error('load tag keys', e); }
+    }
+
+    function showEmptyState() {
+        document.getElementById('cc-stats-row').style.setProperty('display', 'none', 'important');
+        document.getElementById('cc-chart-row').style.setProperty('display', 'none', 'important');
+        document.getElementById('cc-table-wrapper').style.setProperty('display', 'none', 'important');
+        const prefixes = getCostCentreKeyPrefixes();
+        const msgEl = document.getElementById('cc-empty-message');
+        if (prefixes.length === 0) {
+            msgEl.textContent = 'No cost centre tag key is configured for this tenant. You can set one in tenant settings.';
+        } else {
+            msgEl.textContent = 'Select a tag key above to view cost centre spend.';
+        }
+        document.getElementById('cc-empty-state').style.display = '';
+    }
+
+    async function loadData() {
+        document.getElementById('cc-empty-state').style.display = 'none';
+        document.getElementById('cc-stats-row').style.removeProperty('display');
+        document.getElementById('cc-chart-row').style.removeProperty('display');
+        document.getElementById('cc-table-wrapper').style.removeProperty('display');
+        document.getElementById('cc-table-body').innerHTML =
+            '<div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>';
+        document.getElementById('cc-subtitle').textContent = 'Loading…';
+
+        const toDate   = new Date();
+        const fromDate = new Date(toDate); fromDate.setDate(fromDate.getDate() - (selectedDays - 1));
+        const from = fromDate.toISOString().slice(0, 10);
+        const to   = toDate.toISOString().slice(0, 10);
+
+        try {
+            const [centres, untaggedData] = await Promise.all([
+                apiGet('/api/costs/centres' + buildQuery({ tagKey: selectedTagKey, from, to, tenancyId: selectedTenancyId })),
+                apiGet('/api/resources' + buildQuery({ take: 1, untaggedOnly: true, tenancyId: selectedTenancyId }))
+            ]);
+
+            window._ccData = centres;
+            cachedCurrency = centres.find(c => c.currency)?.currency || cachedCurrency;
+
+            const total = centres.reduce((s, c) => s + c.totalCost, 0);
+            const top   = centres[0];
+
+            document.getElementById('cc-stat-count').textContent = centres.length.toLocaleString();
+            document.getElementById('cc-stat-total').textContent = total > 0 ? (formatCost(total, cachedCurrency) || '—') : '—';
+            document.getElementById('cc-stat-top').textContent   = top ? top.tagValue : '—';
+
+            const untaggedCount = untaggedData.total;
+            document.getElementById('cc-stat-untagged').textContent = untaggedCount.toLocaleString();
+            document.getElementById('cc-stat-untagged-link').innerHTML = untaggedCount > 0
+                ? `<a href="/resources?untaggedOnly=true${selectedTenancyId ? '&tenancyId=' + encodeURIComponent(selectedTenancyId) : ''}" class="text-decoration-none" style="font-size:0.75rem;">View untagged resources</a>`
+                : '';
+
+            const periodLabel = selectedDays === 365 ? 'Last 12 months' : `Last ${selectedDays} days`;
+            document.getElementById('cc-subtitle').textContent = `${centres.length} cost centre${centres.length !== 1 ? 's' : ''} · ${periodLabel}`;
+
+            renderCharts(centres);
+            renderTable(centres, from, to, total);
+
+        } catch (e) {
+            console.error('loadData', e);
+            document.getElementById('cc-table-body').innerHTML = '<p class="text-danger p-3 mb-0">Failed to load cost centre data.</p>';
+        }
+    }
+
+    function renderCharts(data) {
+        const theme = chartTheme();
+
+        if (ccDoughnut) { ccDoughnut.destroy(); ccDoughnut = null; }
+        if (ccBar)      { ccBar.destroy();      ccBar = null; }
+
+        if (!data.length) return;
+
+        const top8   = data.slice(0, 8);
+        const colors = generateColors(top8.length);
+
+        ccDoughnut = new Chart(document.getElementById('cc-doughnut'), {
+            type: 'doughnut',
+            data: {
+                labels: top8.map(c => c.tagValue),
+                datasets: [{ data: top8.map(c => c.totalCost), backgroundColor: colors, borderWidth: 2, borderColor: theme.borderColor }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { font: { size: 11 }, boxWidth: 12, padding: 8, color: theme.tickColor } },
+                    tooltip: { callbacks: { label: ctx => ' ' + top8[ctx.dataIndex].tagValue + ': ' + (formatCost(top8[ctx.dataIndex].totalCost, cachedCurrency) || '—') } }
+                }
+            }
+        });
+
+        const barData = data.slice(0, 15);
+        const barHeight = Math.max(200, barData.length * 28);
+        document.getElementById('cc-bar').style.height = barHeight + 'px';
+
+        ccBar = new Chart(document.getElementById('cc-bar'), {
+            type: 'bar',
+            data: {
+                labels: barData.map(c => c.tagValue),
+                datasets: [{
+                    label: 'Spend',
+                    data: barData.map(c => c.totalCost),
+                    backgroundColor: generateColors(barData.length),
+                    borderRadius: 3
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: ctx => ' ' + (formatCost(ctx.raw, cachedCurrency) || '—') } }
+                },
+                scales: {
+                    x: { grid: { color: theme.gridColor }, ticks: { font: { size: 11 }, color: theme.tickColor, callback: v => formatCost(v, cachedCurrency) || v } },
+                    y: { grid: { display: false }, ticks: { font: { size: 11 }, color: theme.tickColor } }
+                },
+                onHover: (e, el) => { document.getElementById('cc-bar').style.cursor = el.length ? 'pointer' : 'default'; },
+                onClick: (e, el) => {
+                    if (!el.length) return;
+                    const item = barData[el[0].index];
+                    window.location.href = '/resources?' + new URLSearchParams(
+                        Object.fromEntries([
+                            ['tagKey', selectedTagKey],
+                            ['tagValue', item.tagValue],
+                            ...(selectedTenancyId ? [['tenancyId', selectedTenancyId]] : [])
+                        ]));
+                }
+            }
+        });
+    }
+
+    function renderTable(data, from, to, total) {
+        if (!data.length) {
+            document.getElementById('cc-table-body').innerHTML =
+                '<div class="empty-state"><i class="bi bi-tags"></i><p>No cost data found for the selected tag and period.</p></div>';
+            return;
+        }
+
+        const rows = data.map(c => {
+            const pct = total > 0 ? ((c.totalCost / total) * 100).toFixed(1) : '0.0';
+            const resourcesUrl = '/resources?' + new URLSearchParams(
+                Object.fromEntries([
+                    ['tagKey', selectedTagKey],
+                    ['tagValue', c.tagValue],
+                    ...(selectedTenancyId ? [['tenancyId', selectedTenancyId]] : [])
+                ]));
+            return `<tr>
+                <td class="fw-medium">
+                    <a href="${resourcesUrl}" class="text-decoration-none">${escHtml(c.tagValue)}</a>
+                </td>
+                <td class="text-end">${c.resourceCount.toLocaleString()}</td>
+                <td class="text-end fw-semibold">${formatCost(c.totalCost, cachedCurrency) || '—'}</td>
+                <td style="width:160px;">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="flex-grow-1 bg-secondary-subtle rounded" style="height:6px;">
+                            <div class="rounded" style="height:6px;width:${pct}%;background:#3b82f6;max-width:100%;"></div>
+                        </div>
+                        <small class="text-muted" style="min-width:38px;text-align:right;">${pct}%</small>
+                    </div>
+                </td>
+                <td class="text-end">
+                    <a href="${resourcesUrl}" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:0.75rem;">
+                        <i class="bi bi-arrow-right"></i>
+                    </a>
+                </td>
+            </tr>`;
+        }).join('');
+
+        document.getElementById('cc-table-body').innerHTML = `<div class="table-responsive">
+            <table class="table">
+                <thead><tr>
+                    <th>Cost Centre</th>
+                    <th class="text-end">Resources</th>
+                    <th class="text-end">Spend (period)</th>
+                    <th>Share</th>
+                    <th></th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+            </table></div>`;
+    }
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

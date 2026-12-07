@@ -1,0 +1,115 @@
+@page "/accept-invitation"
+@{
+    Layout = "_LoginLayout";
+    ViewData["Title"] = "Accept invitation";
+}
+
+<div class="auth-card">
+    <h1 class="h5 fw-bold text-center mb-1">Welcome to Cirrova</h1>
+    <p class="text-center text-muted mb-4" style="font-size:0.875rem;" id="invite-subtitle">Choose a password to activate your account.</p>
+
+    <div id="invite-error" class="alert alert-danger d-none" role="alert"></div>
+    <div id="invite-success" class="alert alert-success d-none" role="alert">
+        Your account is ready. <a href="/login">Sign in</a> to get started.
+    </div>
+
+    <form id="invite-form" novalidate>
+        <div class="mb-3">
+            <label for="new-password" class="form-label">Password</label>
+            <input type="password" class="form-control" id="new-password" name="newPassword"
+                   autocomplete="new-password" required minlength="12" />
+            <div class="form-text">At least 12 characters.</div>
+        </div>
+        <div class="mb-4">
+            <label for="confirm-password" class="form-label">Confirm password</label>
+            <input type="password" class="form-control" id="confirm-password"
+                   autocomplete="new-password" required minlength="12" />
+        </div>
+        <button type="submit" class="btn btn-primary w-100" id="invite-btn">
+            <span id="invite-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+            Activate account
+        </button>
+    </form>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        const params = new URLSearchParams(window.location.search);
+        const token = params.get('token');
+
+        if (!token) {
+            document.getElementById('invite-subtitle').textContent = 'This invitation link is invalid.';
+            document.getElementById('invite-form').classList.add('d-none');
+            return;
+        }
+
+        // Validate the token and personalise the page with the invitee's name.
+        fetch('/api/auth/accept-invitation?' + new URLSearchParams({ token }))
+            .then(r => {
+                if (!r.ok) {
+                    document.getElementById('invite-subtitle').textContent = 'This invitation link is invalid or has expired.';
+                    document.getElementById('invite-form').classList.add('d-none');
+                }
+                return r.json().catch(() => null);
+            })
+            .then(data => {
+                if (data?.displayName) {
+                    document.getElementById('invite-subtitle').textContent =
+                        `Hi ${data.displayName} — choose a password to activate your account.`;
+                }
+            })
+            .catch(() => {
+                // Non-fatal — page is still usable without personalisation.
+            });
+
+        document.getElementById('invite-form').addEventListener('submit', async function (e) {
+            e.preventDefault();
+
+            const btn       = document.getElementById('invite-btn');
+            const spinner   = document.getElementById('invite-spinner');
+            const errorEl   = document.getElementById('invite-error');
+            const successEl = document.getElementById('invite-success');
+
+            const newPassword     = document.getElementById('new-password').value;
+            const confirmPassword = document.getElementById('confirm-password').value;
+
+            errorEl.classList.add('d-none');
+
+            if (newPassword !== confirmPassword) {
+                errorEl.textContent = 'Passwords do not match.';
+                errorEl.classList.remove('d-none');
+                return;
+            }
+
+            btn.disabled = true;
+            spinner.classList.remove('d-none');
+
+            try {
+                const r = await fetch('/api/auth/accept-invitation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ token, newPassword })
+                });
+
+                if (r.ok) {
+                    document.getElementById('invite-form').classList.add('d-none');
+                    document.getElementById('invite-subtitle').classList.add('d-none');
+                    successEl.classList.remove('d-none');
+                } else {
+                    const body = await r.json().catch(() => ({}));
+                    errorEl.textContent = body.error || 'An error occurred. Please try again.';
+                    errorEl.classList.remove('d-none');
+                    btn.disabled = false;
+                    spinner.classList.add('d-none');
+                }
+            } catch {
+                errorEl.textContent = 'Could not connect to the server. Please try again.';
+                errorEl.classList.remove('d-none');
+                btn.disabled = false;
+                spinner.classList.add('d-none');
+            }
+        });
+    })();
+</script>
+}

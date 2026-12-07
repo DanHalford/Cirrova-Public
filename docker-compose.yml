@@ -1,0 +1,64 @@
+# Cirrova with PostgreSQL + TimescaleDB.
+#
+#   cp .env.example .env     # then set POSTGRES_PASSWORD in .env
+#   docker compose up -d --build
+#   docker compose logs cirrova   # shows the first-run setup code
+#
+# Cirrova listens on http://localhost:8080 and starts in first-run setup: the wizard asks for
+# the database password (POSTGRES_PASSWORD) and saves its settings to the cirrova-data volume.
+# Put Cirrova behind a TLS-terminating reverse proxy for anything other than a local trial
+# (see docs/SelfHosting.md).
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cirrova
+      POSTGRES_USER: cirrova
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cirrova -d cirrova"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  cirrova:
+    build: .
+    image: cirrova:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Prefill the first-run wizard's database step for the db service above.
+      Cirrova__FirstRun__Database__Host: db
+      Cirrova__FirstRun__Database__Database: cirrova
+      Cirrova__FirstRun__Database__Username: cirrova
+      Cirrova__FirstRun__Database__SslMode: Disable
+      # To skip the wizard (automated deployments), configure the database here instead.
+      # Settings below override anything the wizard saved.
+      # ConnectionStrings__CirrovaDb: "Host=db;Port=5432;Database=cirrova;Username=cirrova;Password=${POSTGRES_PASSWORD}"
+      # Cirrova__Platform__AppUrl: https://cirrova.example.com
+      # Required when several instances share the database (otherwise generated and saved):
+      # Jwt__SigningKey: ${JWT_SIGNING_KEY}
+      # Behind a reverse proxy, trust its X-Forwarded-For / X-Forwarded-Proto headers:
+      # ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      # Email (SMTP):
+      # Cirrova__Email__Smtp__Host: smtp.example.com
+      # Cirrova__Email__Smtp__Username: cirrova
+      # Cirrova__Email__Smtp__Password: ${SMTP_PASSWORD}
+      # Single sign-on (see docs/SingleSignOn.md):
+      # Cirrova__Oidc__Authority: https://login.example.com
+      # Cirrova__Oidc__ClientId: cirrova
+      # Cirrova__Oidc__ClientSecret: ${OIDC_CLIENT_SECRET}
+    ports:
+      - "8080:8080"
+    volumes:
+      - cirrova-data:/app/data
+
+volumes:
+  db-data:
+  cirrova-data:

@@ -1,0 +1,179 @@
+@page "/org-settings/tag-policy"
+@{
+    ViewData["Title"] = "Organisation — Tag policy";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <h1>Tag policy</h1>
+                <div class="text-muted">Tags that every taggable resource in the organisation should carry</div>
+            </div>
+            <button class="btn btn-primary btn-sm d-none" id="save-btn">
+                <i class="bi bi-check-lg me-1"></i>Save policy
+            </button>
+        </div>
+
+        <div class="data-table-wrapper mb-4">
+            <div class="p-3">
+                <p class="text-muted mb-3" style="font-size:0.875rem;">
+                    Cirrova reports on compliance against this list; it does not change tags in Azure. A tag with a blank value counts as missing.
+                    Resource types that cannot carry tags are excluded automatically. Use the
+                    <a href="/reports">Missing mandatory tags</a> report to list the resources that need attention.
+                </p>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-2">
+                        <thead>
+                            <tr><th style="width:30%">Tag key</th><th>Guidance (optional)</th><th style="width:3rem"></th></tr>
+                        </thead>
+                        <tbody id="policy-tbody">
+                            <tr><td colspan="3" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <button class="btn btn-outline-secondary btn-sm d-none" id="add-row-btn">
+                    <i class="bi bi-plus-lg me-1"></i>Add mandatory tag
+                </button>
+                <div class="form-text mt-2" id="owner-note"></div>
+            </div>
+        </div>
+
+        <h2 class="h5 mb-2">Compliance</h2>
+        <div class="data-table-wrapper">
+            <div class="p-3" id="compliance-summary">
+                <div class="loading-state"><div class="spinner-border spinner-border-sm"></div></div>
+            </div>
+            <div class="table-responsive">
+                <table class="table mb-0 d-none" id="compliance-table">
+                    <thead id="compliance-thead"></thead>
+                    <tbody id="compliance-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    let isOwner = false;
+    try {
+        const orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        if (!me) { document.getElementById('access-denied').classList.remove('d-none'); return; }
+        isOwner = !!me.isOwner;
+        document.getElementById('org-layout').classList.remove('d-none');
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    const tbody = document.getElementById('policy-tbody');
+
+    function addRow(key = '', description = '') {
+        const tr = document.createElement('tr');
+        const dis = isOwner ? '' : 'disabled';
+        tr.innerHTML = `
+            <td><input type="text" class="form-control form-control-sm tp-key" maxlength="512" value="${escHtml(key)}" placeholder="e.g. owner" ${dis}></td>
+            <td><input type="text" class="form-control form-control-sm tp-desc" maxlength="500" value="${escHtml(description)}" placeholder="e.g. Email address of the accountable owner" ${dis}></td>
+            <td>${isOwner ? '<button type="button" class="btn btn-sm btn-link text-danger p-0 tp-remove" title="Remove"><i class="bi bi-x-lg"></i></button>' : ''}</td>`;
+        tr.querySelector('.tp-remove')?.addEventListener('click', () => { tr.remove(); renderEmpty(); });
+        tbody.appendChild(tr);
+    }
+
+    function renderEmpty() {
+        if (tbody.querySelector('tr:not(.tp-empty)')) {
+            tbody.querySelector('.tp-empty')?.remove();
+            return;
+        }
+        if (!tbody.querySelector('.tp-empty')) {
+            tbody.innerHTML = '<tr class="tp-empty"><td colspan="3" class="text-muted">No mandatory tags defined yet.</td></tr>';
+        }
+    }
+
+    async function loadPolicy() {
+        const policy = await apiGet('/api/tag-policy');
+        tbody.innerHTML = '';
+        (policy.requiredTags || []).forEach(t => addRow(t.key, t.description || ''));
+        renderEmpty();
+    }
+
+    function pct(n, d) { return d > 0 ? Math.round((n / d) * 100) : 100; }
+
+    async function loadCompliance() {
+        const summaryEl = document.getElementById('compliance-summary');
+        const table = document.getElementById('compliance-table');
+        try {
+            const c = await apiGet('/api/tag-policy/compliance');
+            if (!c.requiredKeys.length) {
+                summaryEl.innerHTML = '<span class="text-muted">Add at least one mandatory tag to see compliance.</span>';
+                table.classList.add('d-none');
+                return;
+            }
+            const o = c.overall;
+            summaryEl.innerHTML = `
+                <div class="mb-2"><strong>${pct(o.fullyCompliant, o.taggableResources)}%</strong> of ${o.taggableResources.toLocaleString()} taggable resources carry every mandatory tag
+                    <span class="text-muted">(${o.excludedNonTaggable.toLocaleString()} resources of types that cannot carry tags are excluded)</span></div>
+                <div class="d-flex flex-wrap gap-3">
+                    ${c.requiredKeys.map(k => `<span class="badge text-bg-light border">${escHtml(k)}: ${pct(o.perKeyCompliant[k] || 0, o.taggableResources)}%</span>`).join('')}
+                </div>`;
+
+            document.getElementById('compliance-thead').innerHTML =
+                '<tr><th>Tenant</th><th class="text-end">Taggable</th><th class="text-end">Fully compliant</th>' +
+                c.requiredKeys.map(k => `<th class="text-end">${escHtml(k)}</th>`).join('') + '</tr>';
+            document.getElementById('compliance-tbody').innerHTML = c.tenancies.map(t => `
+                <tr><td>${escHtml(t.tenancyName)}</td>
+                    <td class="text-end">${t.counts.taggableResources.toLocaleString()}</td>
+                    <td class="text-end">${pct(t.counts.fullyCompliant, t.counts.taggableResources)}%</td>
+                    ${c.requiredKeys.map(k => `<td class="text-end">${pct(t.counts.perKeyCompliant[k] || 0, t.counts.taggableResources)}%</td>`).join('')}
+                </tr>`).join('');
+            table.classList.remove('d-none');
+        } catch {
+            summaryEl.innerHTML = '<span class="text-danger">Could not load compliance.</span>';
+        }
+    }
+
+    if (isOwner) {
+        document.getElementById('save-btn').classList.remove('d-none');
+        document.getElementById('add-row-btn').classList.remove('d-none');
+        document.getElementById('add-row-btn').addEventListener('click', () => { tbody.querySelector('.tp-empty')?.remove(); addRow(); });
+        document.getElementById('save-btn').addEventListener('click', async () => {
+            const requiredTags = Array.from(tbody.querySelectorAll('tr:not(.tp-empty)'))
+                .map(tr => ({ key: tr.querySelector('.tp-key').value.trim(), description: tr.querySelector('.tp-desc').value.trim() || null }))
+                .filter(t => t.key);
+            try {
+                const r = await apiPut('/api/tag-policy', { requiredTags });
+                if (!r.ok) { showToast((await r.text()) || 'Could not save the tag policy', 'error'); return; }
+                showToast('Tag policy saved', 'success');
+                await loadPolicy();
+                await loadCompliance();
+            } catch {
+                showToast('Could not connect', 'error');
+            }
+        });
+    } else {
+        document.getElementById('owner-note').textContent = 'Only organisation owners can change the tag policy.';
+    }
+
+    try { await loadPolicy(); } catch { tbody.innerHTML = '<tr><td colspan="3" class="text-danger">Could not load the tag policy.</td></tr>'; }
+    await loadCompliance();
+});
+</script>
+}

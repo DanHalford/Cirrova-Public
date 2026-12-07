@@ -1,0 +1,436 @@
+@page "/login"
+@inject Cirrova.Api.Auth.PasskeyConfiguration PasskeyConfig
+@inject Cirrova.Api.Auth.OidcConfiguration Oidc
+@{
+    Layout = "_LoginLayout";
+    ViewData["Title"] = "Sign in";
+}
+
+<div class="auth-card">
+    <h1 class="auth-title">Sign in</h1>
+
+    <div id="login-error" class="alert alert-danger d-none" role="alert"></div>
+
+    <!-- Step 1: email -->
+    <div id="step-email">
+        @if (Oidc.IsEnabled)
+        {
+            <a href="/api/auth/sso/login" class="auth-tile">
+                <span class="auth-tile-icon"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i></span>
+                <span class="auth-tile-label">@Oidc.DisplayName</span>
+                <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
+            </a>
+        }
+        <div class="passkey-section d-none">
+            <button type="button" class="auth-tile passkey-btn">
+                <span class="auth-tile-icon"><i class="bi bi-person-badge" aria-hidden="true"></i></span>
+                <span class="auth-tile-label">Passkey</span>
+                <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="auth-divider@(Oidc.IsEnabled || PasskeyConfig.IsEnabled ? "" : " d-none")">or</div>
+
+        <form id="email-form" novalidate>
+            <div class="mb-3">
+                <label for="email" class="form-label">Email</label>
+                <input type="email" class="form-control" id="email" autocomplete="username webauthn" required />
+            </div>
+            <button type="submit" class="btn btn-primary w-100" id="email-btn" disabled>
+                <span id="email-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                Continue
+            </button>
+        </form>
+    </div>
+
+    <!-- Step 2: password -->
+    <div id="step-password" class="d-none">
+        <p class="mb-3" style="color:var(--auth-muted);">
+            Signing in as <strong id="signing-in-as"></strong>.
+            <a href="#" id="not-you-link" class="ms-1">Not you?</a>
+        </p>
+        <form id="password-form" novalidate>
+            <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-baseline">
+                    <label for="password" class="form-label">Password</label>
+                    <a href="#" id="forgot-password-link" style="font-size:0.75rem;">Forgot password?</a>
+                </div>
+                <input type="password" class="form-control" id="password" autocomplete="current-password" required />
+            </div>
+            <button type="submit" class="btn btn-primary w-100" id="password-btn">
+                <span id="password-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                Sign in
+            </button>
+        </form>
+        <div class="auth-divider password-alternatives d-none">or</div>
+        <div class="passkey-section d-none">
+            <button type="button" class="auth-tile auth-tile-sm passkey-btn" id="password-passkey-btn">
+                <span class="auth-tile-icon"><i class="bi bi-person-badge" aria-hidden="true"></i></span>
+                <span class="auth-tile-label">Use a passkey instead</span>
+                <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="step-password-sso" class="d-none">
+            <a href="/api/auth/sso/login" class="auth-tile auth-tile-sm">
+                <span class="auth-tile-icon"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i></span>
+                <span class="auth-tile-label">Use @Oidc.DisplayName instead</span>
+                <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
+            </a>
+        </div>
+    </div>
+
+    <!-- Step 3: TOTP -->
+    <div id="step-mfa" class="d-none">
+        <p class="text-muted mb-3" style="font-size:0.875rem;">
+            Enter the 6-digit code from your authenticator app.
+        </p>
+        <div class="mb-4">
+            <label for="mfa-code" class="form-label">Authenticator code</label>
+            <input type="text" class="form-control text-center" id="mfa-code"
+                   inputmode="numeric" pattern="\d{6}" maxlength="6"
+                   autocomplete="one-time-code" placeholder="000000" />
+        </div>
+        <button type="button" class="btn btn-primary w-100" id="mfa-btn">
+            <span id="mfa-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+            Verify
+        </button>
+        <button type="button" class="btn btn-link w-100 mt-2 text-muted" id="mfa-back-btn" style="font-size:0.875rem;">
+            Back to sign in
+        </button>
+    </div>
+
+    <!-- Step 4: forgot password -->
+    <div id="step-forgot" class="d-none">
+        <p class="text-muted mb-3" style="font-size:0.875rem;">
+            Enter your email address and we'll send you a link to reset your password.
+        </p>
+        <div class="mb-4">
+            <label for="forgot-email" class="form-label">Email</label>
+            <input type="email" class="form-control" id="forgot-email" autocomplete="email" />
+        </div>
+        <button type="button" class="btn btn-primary w-100" id="forgot-btn">
+            <span id="forgot-spinner" class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+            Send reset link
+        </button>
+        <div id="forgot-success" class="alert alert-success mt-3 d-none" role="alert">
+            If an account exists for that email address, a reset link has been sent.
+        </div>
+        <button type="button" class="btn btn-link w-100 mt-2 text-muted" id="forgot-back-btn" style="font-size:0.875rem;">
+            Back to sign in
+        </button>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/passkeys.js" asp-append-version="true"></script>
+<script>
+    const PASSKEYS_ENABLED = @(PasskeyConfig.IsEnabled ? "true" : "false") && passkeysSupported();
+    let currentEmail = null;
+    let pendingMfaToken = null;
+
+    const STEPS = ['step-email', 'step-password', 'step-mfa', 'step-forgot'];
+
+    function showStep(id) {
+        document.getElementById('login-error').classList.add('d-none');
+        STEPS.forEach(s => document.getElementById(s).classList.toggle('d-none', s !== id));
+    }
+
+    function showError(msg) {
+        const el = document.getElementById('login-error');
+        el.textContent = msg;
+        el.classList.remove('d-none');
+    }
+
+    function syncEmailButton() {
+        document.getElementById('email-btn').disabled = !document.getElementById('email').value.trim();
+    }
+
+    function goToStep1() {
+        currentEmail = null;
+        pendingMfaToken = null;
+        document.getElementById('email').value = '';
+        syncEmailButton();
+        document.getElementById('password').value = '';
+        document.getElementById('mfa-code').value = '';
+        showStep('step-email');
+        document.getElementById('email').focus();
+    }
+
+    // Already logged in? Go home.
+    if (isAuthenticated()) window.location.href = '/';
+
+    // Fresh install with no organisation yet? Go to first-run setup.
+    fetch('/api/auth/setup')
+        .then(r => r.ok ? r.json() : null)
+        .then(s => { if (s?.required) window.location.replace('/setup'); })
+        .catch(() => {});
+
+    // SSO error params
+    (function () {
+        const ssoErrors = {
+            sso_failed:                 'Single sign-on failed. Please try again.',
+            sso_missing_claims:         'Your identity provider did not send the required information (subject and email).',
+            sso_email_unverified:       'Your identity provider has not verified your email address, so it cannot be linked to a Cirrova account.',
+            sso_no_account:             'No Cirrova account matches your sign-in. Ask your organisation owner to invite you first.',
+            sso_no_org:                 'Your account is not a member of the organisation.',
+            account_disabled:           'Your account has been disabled. Contact your organisation owner.',
+            passkey_required:           'Your organisation requires two-factor sign-in. Sign in with your passkey instead.'
+        };
+        const code = new URLSearchParams(window.location.search).get('error');
+        if (code && ssoErrors[code]) showError(ssoErrors[code]);
+    })();
+
+
+    // ── Step 1: email ────────────────────────────────────────────────────────
+    ['input', 'change'].forEach(evt => document.getElementById('email').addEventListener(evt, syncEmailButton));
+    syncEmailButton();
+
+    document.getElementById('email-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const email = document.getElementById('email').value.trim();
+        if (!email) return;
+
+        const btn     = document.getElementById('email-btn');
+        const spinner = document.getElementById('email-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        document.getElementById('login-error').classList.add('d-none');
+
+        try {
+            const r = await fetch('/api/auth/identify', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ email })
+            });
+
+            if (!r.ok) throw new Error();
+
+            const data = await r.json();
+            currentEmail = email;
+
+            // SSO-only account: skip the password step entirely.
+            if (!data.canUsePassword && data.canUseSso) {
+                window.location.href = '/api/auth/sso/login';
+                return;
+            }
+
+            document.getElementById('signing-in-as').textContent = email;
+            document.getElementById('step-password-sso').classList.toggle('d-none', !data.canUseSso);
+            document.querySelector('.password-alternatives').classList.toggle('d-none', !data.canUseSso && !PASSKEYS_ENABLED);
+            showStep('step-password');
+            document.getElementById('password').focus();
+        } catch {
+            showError('Could not connect to the server. Please try again.');
+        } finally {
+            syncEmailButton();
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Step 2: password ─────────────────────────────────────────────────────
+    document.getElementById('not-you-link').addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('password').value = '';
+        goToStep1();
+    });
+
+    document.getElementById('password-form').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const password = document.getElementById('password').value;
+
+        const btn     = document.getElementById('password-btn');
+        const spinner = document.getElementById('password-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        document.getElementById('login-error').classList.add('d-none');
+
+        try {
+            const r = await fetch('/api/auth/login', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ email: currentEmail, password })
+            });
+
+            if (r.ok) {
+                const data   = await r.json();
+                const status = data.status || 'ok';
+
+                if (status === 'mfa_required') {
+                    pendingMfaToken = data.mfaToken;
+                    showStep('step-mfa');
+                    document.getElementById('mfa-code').focus();
+                } else if (status === 'passkey_required') {
+                    document.getElementById('password').value = '';
+                    showError('Your organisation requires two-factor sign-in. Sign in with your passkey instead.');
+                    document.getElementById('password-passkey-btn').focus();
+                } else {
+                    setAuth(data);
+                    if (status === 'must_change_password') {
+                        window.location.href = '/settings/account/security?changePassword=1';
+                    } else if (status === 'mfa_setup_required') {
+                        window.location.href = '/settings/account/security?setupMfa=1';
+                    } else {
+                        window.location.href = '/';
+                    }
+                }
+            } else if (r.status === 401 || r.status === 403) {
+                showError('Invalid email or password.');
+            } else {
+                const body = await r.json().catch(() => ({}));
+                showError(body.error || 'An error occurred. Please try again.');
+            }
+        } catch {
+            showError('Could not connect to the server. Please try again.');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('forgot-password-link').addEventListener('click', function (e) {
+        e.preventDefault();
+        document.getElementById('forgot-email').value = currentEmail || '';
+        document.getElementById('forgot-success').classList.add('d-none');
+        showStep('step-forgot');
+        document.getElementById('forgot-email').focus();
+    });
+
+    // ── Step 3: TOTP ─────────────────────────────────────────────────────────
+    document.getElementById('mfa-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('mfa-spinner');
+        const code    = document.getElementById('mfa-code').value.trim();
+
+        document.getElementById('login-error').classList.add('d-none');
+
+        if (!code || code.length !== 6) {
+            showError('Please enter the 6-digit code.');
+            return;
+        }
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+
+        try {
+            const r = await fetch('/api/auth/login/mfa', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ mfaToken: pendingMfaToken, code })
+            });
+
+            if (r.ok) {
+                const data = await r.json();
+                setAuth(data);
+                window.location.href = '/';
+            } else {
+                const body = await r.json().catch(() => ({}));
+                showError(body.error || 'Invalid code. Please try again.');
+                document.getElementById('mfa-code').value = '';
+                document.getElementById('mfa-code').focus();
+            }
+        } catch {
+            showError('Could not connect to the server.');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('mfa-code').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') document.getElementById('mfa-btn').click();
+    });
+
+    document.getElementById('mfa-back-btn').addEventListener('click', function () {
+        document.getElementById('mfa-code').value = '';
+        goToStep1();
+    });
+
+    // ── Step 4: forgot password ───────────────────────────────────────────────
+    document.getElementById('forgot-back-btn').addEventListener('click', function () {
+        document.getElementById('forgot-success').classList.add('d-none');
+        goToStep1();
+    });
+
+    document.getElementById('forgot-btn').addEventListener('click', async function () {
+        const btn       = this;
+        const spinner   = document.getElementById('forgot-spinner');
+        const successEl = document.getElementById('forgot-success');
+        const email     = document.getElementById('forgot-email').value.trim();
+
+        successEl.classList.add('d-none');
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+
+        try {
+            await fetch('/api/auth/forgot-password', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body:    JSON.stringify({ email })
+            });
+        } catch { /* ignore network errors — show success regardless */ }
+
+        btn.disabled = false;
+        spinner.classList.add('d-none');
+        successEl.classList.remove('d-none');
+    });
+
+    // ── Passkeys ──────────────────────────────────────────────────────────────
+    // Two entry points: browser autofill on the email field (conditional mediation), which
+    // runs in the background from page load, and the explicit "Sign in with a passkey" button.
+    let passkeyAutofill = null;
+
+    function handlePasskeyResult(data) {
+        const status = data.status || 'ok';
+        setAuth(data);
+        window.location.href = status === 'mfa_setup_required'
+            ? '/settings/account/security?setupMfa=1'
+            : '/';
+    }
+
+    async function completePasskeySignIn(r) {
+        if (r.ok) {
+            handlePasskeyResult(await r.json());
+        } else if (r.status === 401 || r.status === 403) {
+            showError('That passkey could not be used to sign in. Try another sign-in method.');
+        } else {
+            const body = await r.json().catch(() => ({}));
+            showError(body.error || 'Passkey sign-in failed. Please try again.');
+        }
+        return r.ok;
+    }
+
+    async function startPasskeyAutofill() {
+        if (!(await passkeyAutofillSupported())) return;
+        passkeyAutofill = new AbortController();
+        try {
+            const r = await signInWithPasskey({ conditional: true, signal: passkeyAutofill.signal });
+            if (!(await completePasskeySignIn(r))) startPasskeyAutofill();
+        } catch (err) {
+            if (!isPasskeyCancellation(err)) console.warn('Passkey autofill unavailable', err);
+        }
+    }
+
+    if (PASSKEYS_ENABLED) {
+        document.querySelectorAll('.passkey-section').forEach(el => el.classList.remove('d-none'));
+
+        document.querySelectorAll('.passkey-btn').forEach(btn => btn.addEventListener('click', async function () {
+            document.getElementById('login-error').classList.add('d-none');
+            // Only one WebAuthn request can be pending — cancel the autofill one first.
+            if (passkeyAutofill) { passkeyAutofill.abort(); passkeyAutofill = null; }
+
+            this.disabled = true;
+            let signedIn = false;
+            try {
+                signedIn = await completePasskeySignIn(await signInWithPasskey());
+            } catch (err) {
+                if (!isPasskeyCancellation(err)) showError('Passkey sign-in failed. Please try again.');
+            } finally {
+                this.disabled = false;
+                if (!signedIn) startPasskeyAutofill();
+            }
+        }));
+
+        startPasskeyAutofill();
+    }
+</script>
+}

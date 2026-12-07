@@ -1,0 +1,1271 @@
+@page "/org-settings/tenancies/{id}"
+@{
+    ViewData["Title"] = "Tenant settings";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header d-flex align-items-center justify-content-between">
+            <div>
+                <div class="mb-1">
+                    <a href="/org-settings/tenancies" class="text-muted" style="font-size:0.875rem;text-decoration:none;">
+                        <i class="bi bi-arrow-left me-1"></i>Tenants
+                    </a>
+                </div>
+                <h1 id="tenancy-name-heading">Tenant settings</h1>
+                <div class="text-muted" id="tenancy-subtitle"></div>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-secondary btn-sm" id="toggle-enabled-btn"></button>
+                <button class="btn btn-danger btn-sm" id="delete-btn">
+                    <i class="bi bi-trash3 me-1"></i>Delete
+                </button>
+            </div>
+        </div>
+
+        <ul class="nav nav-tabs mb-4" id="tenancyTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-connection" data-bs-toggle="tab" data-bs-target="#pane-connection" type="button" role="tab">Connection</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-access" data-bs-toggle="tab" data-bs-target="#pane-access" type="button" role="tab">Access</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-cost" data-bs-toggle="tab" data-bs-target="#pane-cost" type="button" role="tab">Cost tracking</button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+
+            <!-- Connection tab -->
+            <div class="tab-pane fade show active" id="pane-connection" role="tabpanel">
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold">Credentials</span>
+                        <button class="btn btn-outline-secondary btn-sm" id="update-cred-btn">
+                            <i class="bi bi-key me-1"></i>Replace credential
+                        </button>
+                    </div>
+                    <div class="card-body" id="cred-body">
+                        <div class="spinner-border spinner-border-sm"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Access tab -->
+            <div class="tab-pane fade" id="pane-access" role="tabpanel">
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold">Users</span>
+                        <button class="btn btn-outline-secondary btn-sm" id="grant-access-btn">
+                            <i class="bi bi-person-plus me-1"></i>Add user
+                        </button>
+                    </div>
+                    <div class="card-body p-0" id="users-body">
+                        <div class="p-3"><div class="spinner-border spinner-border-sm"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cost tracking tab -->
+            <div class="tab-pane fade" id="pane-cost" role="tabpanel">
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold">Cost centre</span>
+                        <button class="btn btn-outline-secondary btn-sm" id="edit-cc-btn">
+                            <i class="bi bi-pencil me-1"></i>Edit
+                        </button>
+                    </div>
+                    <div class="card-body" id="cc-body">
+                        <div class="spinner-border spinner-border-sm"></div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold">Resource expiry tags</span>
+                        <button class="btn btn-outline-secondary btn-sm" id="edit-expiry-btn">
+                            <i class="bi bi-pencil me-1"></i>Edit
+                        </button>
+                    </div>
+                    <div class="card-body" id="expiry-body">
+                        <div class="spinner-border spinner-border-sm"></div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold">Budget</span>
+                        <button class="btn btn-outline-secondary btn-sm" id="edit-budget-btn">
+                            <i class="bi bi-pencil me-1"></i>Edit
+                        </button>
+                    </div>
+                    <div class="card-body" id="budget-body">
+                        <div class="spinner-border spinner-border-sm"></div>
+                    </div>
+                </div>
+
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center justify-content-between">
+                        <span class="fw-semibold">Anomaly sensitivity</span>
+                        <button class="btn btn-outline-secondary btn-sm" id="edit-anomaly-btn">
+                            <i class="bi bi-pencil me-1"></i>Edit
+                        </button>
+                    </div>
+                    <div class="card-body" id="anomaly-body">
+                        <div class="spinner-border spinner-border-sm"></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+</div>
+
+<!-- Replace credential modal -->
+<div class="modal fade" id="updateCredModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Replace credential</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" style="font-size:0.875rem;">The existing credential will be retired and replaced with the new one.</p>
+                <div id="update-cred-error" class="alert alert-danger d-none"></div>
+                <div id="update-cred-test-result" class="alert d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Credential type</label>
+                    <select class="form-select" id="uc-cred-type">
+                        <option value="ServicePrincipalSecret">Service Principal (Client Secret)</option>
+                        <option value="ServicePrincipalCertificate">Certificate</option>
+                        <option value="ManagedIdentity">Managed Identity</option>
+                    </select>
+                </div>
+                <div id="uc-sp-fields">
+                    <div class="mb-3">
+                        <label class="form-label">Client ID <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control font-monospace" id="uc-client-id" placeholder="Application (client) ID" />
+                    </div>
+                    <div class="mb-3" id="uc-secret-field">
+                        <label class="form-label">Client secret <span class="text-danger">*</span></label>
+                        <input type="password" class="form-control" id="uc-client-secret" />
+                    </div>
+                    <div class="mb-3 d-none" id="uc-cert-field">
+                        <label class="form-label">Certificate thumbprint <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control font-monospace" id="uc-cert-thumb" />
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-secondary" id="update-cred-test-btn">
+                    <span id="update-cred-test-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    <i class="bi bi-shield-check me-1" id="update-cred-test-icon"></i>Test credentials
+                </button>
+                <div>
+                    <button type="button" class="btn btn-secondary me-2" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" id="update-cred-confirm">
+                        <span id="update-cred-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                        Replace credential
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cost centre modal -->
+<div class="modal fade" id="costCentreModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Cost centre</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" style="font-size:0.875rem;">When set, the system will use this exact tag key to group resources into cost centres. Resources tagged with this key will be grouped by their tag value on the Cost Centres page.</p>
+                <div id="cc-error" class="alert alert-danger d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Tag key</label>
+                    <input type="text" class="form-control font-monospace" id="cc-prefix" placeholder="e.g. CostCentre" />
+                    <div class="form-text">Leave blank to clear the cost centre configuration for this tenant.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="cc-save-btn">
+                    <span id="cc-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Resource expiry tags modal -->
+<div class="modal fade" id="expiryTagModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Resource expiry tags</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" style="font-size:0.875rem;">When set, Cirrova will read this tag from every resource during snapshot runs and interpret its value as an expiry date. Resources past their expiry date will surface as insights and appear in expiry reports.</p>
+                <div id="expiry-error" class="alert alert-danger d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Tag key</label>
+                    <input type="text" class="form-control font-monospace" id="expiry-tag-name" placeholder="e.g. cirrova-expires" />
+                    <div class="form-text">Tag values must be a date in <span class="font-monospace">yyyy-MM-dd</span> or ISO 8601 format. Use <span class="font-monospace">never</span>, <span class="font-monospace">permanent</span>, or <span class="font-monospace">none</span> to mark a resource as permanent. Leave blank to disable expiry tracking for this tenancy.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="expiry-save-btn">
+                    <span id="expiry-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Grant access modal -->
+<div class="modal fade" id="grantAccessModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add user</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="grant-error" class="alert alert-danger d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">User <span class="text-danger">*</span></label>
+                    <select class="form-select" id="grant-user-select">
+                        <option value="">Select a user…</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Role <span class="text-danger">*</span></label>
+                    <select class="form-select" id="grant-role-select">
+                        <option value="Viewer">Viewer — can view resources and costs</option>
+                        <option value="Editor">Editor — can view and trigger data collection</option>
+                        <option value="Admin">Admin — can manage tenancy settings</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="grant-confirm">
+                    <span id="grant-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Add user
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Revoke access confirm modal -->
+<div class="modal fade" id="revokeModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Remove access</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Remove <strong id="revoke-user-name"></strong>'s access to this tenancy?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="revoke-confirm">
+                    <span id="revoke-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Remove
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Anomaly sensitivity modal -->
+<div class="modal fade" id="anomalyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Anomaly sensitivity</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted" style="font-size:0.875rem;">
+                    These settings filter out low-signal anomalies before they are raised.
+                    Leave a field blank to use the system default.
+                </p>
+                <div id="anomaly-error" class="alert alert-danger d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Minimum daily cost change</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" id="anomaly-min-daily" min="0" step="0.01" placeholder="e.g. 1.00" />
+                        <span class="input-group-text">per day</span>
+                    </div>
+                    <div class="form-text">Only flag anomalies where the daily cost has increased by at least this amount.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Minimum percentage change</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" id="anomaly-min-pct" min="0" max="100" step="1" placeholder="e.g. 10" />
+                        <span class="input-group-text">%</span>
+                    </div>
+                    <div class="form-text">Only flag anomalies where the cost has increased by at least this percentage.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="anomaly-save-btn">
+                    <span id="anomaly-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Save
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Budget modal (create and edit) -->
+<div class="modal fade" id="budgetModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="budget-modal-title">Set tenant budget</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div id="budget-error" class="alert alert-danger d-none"></div>
+                <div class="mb-3">
+                    <label class="form-label">Name <span class="text-muted fw-normal" style="font-size:0.8125rem;">(optional)</span></label>
+                    <input type="text" class="form-control" id="budget-name" placeholder="e.g. Production tenant annual cap" />
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-8">
+                        <label class="form-label">Amount <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control" id="budget-amount" min="0" step="0.01" placeholder="0.00" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label">Currency <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control font-monospace text-uppercase" id="budget-currency" maxlength="3" placeholder="USD" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Period <span class="text-danger">*</span></label>
+                    <select class="form-select" id="budget-period">
+                        <option value="Monthly">Monthly</option>
+                        <option value="Quarterly">Quarterly</option>
+                        <option value="Annual">Annual</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Alert thresholds <span class="text-muted fw-normal" style="font-size:0.8125rem;">(optional)</span></label>
+                    <div class="d-flex gap-3 flex-wrap" id="budget-threshold-checks">
+                        <div class="form-check"><input class="form-check-input" type="checkbox" value="50" id="thr-50"><label class="form-check-label" for="thr-50">50%</label></div>
+                        <div class="form-check"><input class="form-check-input" type="checkbox" value="75" id="thr-75"><label class="form-check-label" for="thr-75">75%</label></div>
+                        <div class="form-check"><input class="form-check-input" type="checkbox" value="90" id="thr-90"><label class="form-check-label" for="thr-90">90%</label></div>
+                        <div class="form-check"><input class="form-check-input" type="checkbox" value="100" id="thr-100"><label class="form-check-label" for="thr-100">100%</label></div>
+                    </div>
+                    <div class="form-text">Send an alert email when spend crosses each selected percentage of the budget.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="budget-save-btn">
+                    <span id="budget-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    <span id="budget-save-label">Save</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete budget confirm modal -->
+<div class="modal fade" id="deleteBudgetModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Remove budget</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-0">Remove the budget for this tenant? Spend history will be retained, but the budget limit and thresholds will be deleted.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="delete-budget-confirm">
+                    <span id="delete-budget-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Remove
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Delete tenant</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Delete <strong id="delete-tenancy-name"></strong>?</p>
+                <p class="text-muted mb-0" style="font-size:0.875rem;">All resources, cost data, anomalies, recommendations, budgets, and collection history for this tenant will be permanently removed. This cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger btn-sm" id="delete-confirm">
+                    <span id="delete-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Delete
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const org = getCurrentOrg();
+    if (!org) { window.location.href = '/login'; return; }
+    const currentUser = getCurrentUser();
+
+    // Extract tenancy ID from the URL path
+    const tenancyId = window.location.pathname.split('/').pop();
+
+    let orgData = null;
+    let isOrgOwner = false;
+
+    try {
+        orgData = await apiGet(`/api/organisations/${org.id}`);
+        const me = orgData.members.find(m => m.userId === currentUser.id);
+        isOrgOwner = me?.isOwner === true;
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    if (!isOrgOwner) {
+        // Check whether the current user is a tenancy Admin for this specific tenancy
+        let isTenancyAdmin = false;
+        try {
+            const members = await apiGet(`/api/tenancies/${tenancyId}/members`);
+            isTenancyAdmin = members.some(m => m.userId === currentUser.id && m.role === 'Admin');
+        } catch { /* 403 means not a tenancy admin */ }
+
+        if (!isTenancyAdmin) {
+            document.getElementById('access-denied').classList.remove('d-none');
+            return;
+        }
+
+        // Tenancy admins cannot toggle the enabled state, delete the tenancy, or replace credentials
+        document.getElementById('toggle-enabled-btn').classList.add('d-none');
+        document.getElementById('delete-btn').classList.add('d-none');
+        document.getElementById('update-cred-btn').classList.add('d-none');
+    }
+
+    document.getElementById('org-layout').classList.remove('d-none');
+
+    let tenancy      = null;
+    let orgMembers   = [];
+    let currentBudget = null;   // the tenancy-scope budget if one exists, else null
+    let orgDefaultCurrency = orgData?.defaultCurrency ?? 'USD';
+    let revokeTargetId = null;
+const updateCredModal          = new bootstrap.Modal(document.getElementById('updateCredModal'));
+    const costCentreModal          = new bootstrap.Modal(document.getElementById('costCentreModal'));
+    const expiryTagModal           = new bootstrap.Modal(document.getElementById('expiryTagModal'));
+    const grantAccessModal         = new bootstrap.Modal(document.getElementById('grantAccessModal'));
+    const revokeModal              = new bootstrap.Modal(document.getElementById('revokeModal'));
+    const anomalyModal             = new bootstrap.Modal(document.getElementById('anomalyModal'));
+    const budgetModal              = new bootstrap.Modal(document.getElementById('budgetModal'));
+    const deleteBudgetModal        = new bootstrap.Modal(document.getElementById('deleteBudgetModal'));
+    const deleteModal              = new bootstrap.Modal(document.getElementById('deleteModal'));
+    await loadAll();
+
+    async function loadAll() {
+        await Promise.all([loadTenancy(), loadMembers(), loadBudget()]);
+    }
+
+    async function loadTenancy() {
+        try {
+            tenancy = await apiGet(`/api/tenancies/${tenancyId}`);
+            renderHeader();
+            renderCredentials();
+            renderCostCentre();
+            renderExpiryTag();
+            renderAnomalySettings();
+        } catch {
+            showToast('Failed to load tenancy', 'error');
+        }
+    }
+
+    async function loadMembers() {
+        const body = document.getElementById('users-body');
+        try {
+            const [members, orgData] = await Promise.all([
+                apiGet(`/api/tenancies/${tenancyId}/members`),
+                apiGet(`/api/organisations/${org.id}`)
+            ]);
+            orgMembers = orgData.members;
+            renderUsers(members);
+        } catch {
+            body.innerHTML = '<p class="text-danger p-3 mb-0">Failed to load users.</p>';
+        }
+    }
+
+    // ── Rendering ─────────────────────────────────────────────────────────────
+
+    function renderHeader() {
+        document.getElementById('tenancy-name-heading').textContent = tenancy.name;
+        document.getElementById('tenancy-subtitle').textContent = `Azure Tenant ID: ${tenancy.azureTenantId}`;
+        document.title = `${tenancy.name} — Tenant settings`;
+
+        const toggleBtn = document.getElementById('toggle-enabled-btn');
+        if (tenancy.isEnabled) {
+            toggleBtn.innerHTML = '<i class="bi bi-toggle-on me-1"></i>Enabled';
+            toggleBtn.className = 'btn btn-outline-secondary btn-sm';
+        } else {
+            toggleBtn.innerHTML = '<i class="bi bi-toggle-off me-1"></i>Disabled';
+            toggleBtn.className = 'btn btn-outline-warning btn-sm';
+        }
+    }
+
+    function renderCredentials() {
+        const body = document.getElementById('cred-body');
+        const cred = tenancy.credentials?.find(c => c.isActive) ?? tenancy.credentials?.[0];
+        if (!cred) {
+            body.innerHTML = '<p class="text-muted mb-0">No credentials configured.</p>';
+            return;
+        }
+        const typeMap = {
+            'ServicePrincipalSecret':      'Service Principal (Client Secret)',
+            'ServicePrincipalCertificate': 'Certificate',
+            'ManagedIdentity':             'Managed Identity'
+        };
+        const label = typeMap[cred.credentialType] ?? cred.credentialType;
+        let detail = '';
+        if (cred.clientId) detail = `<div class="text-muted" style="font-size:0.875rem;">Client ID: <span class="font-monospace">${escHtml(cred.clientId)}</span></div>`;
+        const failureAlert = tenancy.credentialStatus === 'Invalid'
+            ? `<div class="alert alert-danger d-flex align-items-start gap-2 mb-3" role="alert">
+                   <i class="bi bi-exclamation-circle-fill flex-shrink-0 mt-1"></i>
+                   <div>
+                       <div class="fw-semibold">Credential failure</div>
+                       <div style="font-size:0.875rem;">${escHtml(tenancy.credentialLastError ?? 'The last credential check failed.')}</div>
+                       ${tenancy.credentialLastChecked ? `<div class="text-muted" style="font-size:0.8125rem;margin-top:2px;">Last checked ${formatDate(tenancy.credentialLastChecked)}</div>` : ''}
+                   </div>
+               </div>`
+            : '';
+        body.innerHTML = `${failureAlert}
+            <div class="fw-medium">${escHtml(label)}</div>
+            ${detail}
+            <div class="text-muted" style="font-size:0.875rem;">Set ${formatDate(cred.createdAt)}</div>`;
+    }
+
+    function renderCostCentre() {
+        const body = document.getElementById('cc-body');
+        if (tenancy.costCentreTagPrefix) {
+            body.innerHTML = `<div>Tag key: <span class="font-monospace fw-medium">${escHtml(tenancy.costCentreTagPrefix)}</span></div>
+                <div class="text-muted" style="font-size:0.875rem;margin-top:2px;">Resources tagged with this key will be grouped by their tag value on the Cost Centres page.</div>`;
+        } else {
+            body.innerHTML = '<p class="text-muted mb-0">No cost centre tag key configured.</p>';
+        }
+    }
+
+    function renderExpiryTag() {
+        const body = document.getElementById('expiry-body');
+        if (tenancy.expiryTagName) {
+            body.innerHTML = `<div>Tag key: <span class="font-monospace fw-medium">${escHtml(tenancy.expiryTagName)}</span></div>
+                <div class="text-muted" style="font-size:0.875rem;margin-top:2px;">Resources with a tag matching this key will have their expiry date tracked. Expected value format: <span class="font-monospace">yyyy-MM-dd</span>.</div>`;
+        } else {
+            body.innerHTML = '<p class="text-muted mb-0">Expiry tag tracking is not configured. Resources will not be checked for expiry dates.</p>';
+        }
+    }
+
+    function renderUsers(members) {
+        const body = document.getElementById('users-body');
+        if (members.length === 0) {
+            body.innerHTML = '<p class="text-muted p-3 mb-0">No users have been granted access to this tenancy. Org owners have implicit access.</p>';
+            return;
+        }
+        const roleLabels = { Viewer: 'Viewer', Editor: 'Editor', Admin: 'Admin' };
+        const roleBadge  = { Viewer: 'secondary', Editor: 'primary', Admin: 'warning' };
+        body.innerHTML = `<table class="table mb-0">
+            <thead><tr><th>User</th><th>Role</th><th>Granted</th><th></th></tr></thead>
+            <tbody>${members.map(m => `<tr>
+                <td>
+                    <div class="fw-medium">${escHtml(m.displayName)}</div>
+                    <div class="text-muted" style="font-size:0.8125rem;">${escHtml(m.email)}</div>
+                </td>
+                <td><span class="badge bg-${roleBadge[m.role] ?? 'secondary'} bg-opacity-10 text-${roleBadge[m.role] ?? 'secondary'}">${escHtml(roleLabels[m.role] ?? m.role)}</span></td>
+                <td>${formatDate(m.grantedAt)}</td>
+                <td class="text-end">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-outline-secondary btn-sm-icon" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'>
+                            <i class="bi bi-three-dots-vertical"></i>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="#" onclick="promptChangeRole('${m.userId}', '${escHtml(m.displayName).replace(/'/g,"\\'")}', '${m.role}');return false;">
+                                <i class="bi bi-arrow-repeat me-2"></i>Change role
+                            </a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item text-danger" href="#" onclick="promptRevoke('${m.userId}', '${escHtml(m.displayName).replace(/'/g,"\\'")}');return false;">
+                                <i class="bi bi-person-x me-2"></i>Remove access
+                            </a></li>
+                        </ul>
+                    </div>
+                </td>
+            </tr>`).join('')}</tbody>
+        </table>`;
+    }
+
+    function renderAnomalySettings() {
+        const body = document.getElementById('anomaly-body');
+        const hasDaily = tenancy.anomalyMinDailyIncrease != null;
+        const hasPct   = tenancy.anomalyMinPercentageIncrease != null;
+
+        if (!hasDaily && !hasPct) {
+            body.innerHTML = '<p class="text-muted mb-0">Using system defaults. Anomalies are raised when costs deviate significantly from the baseline.</p>';
+            return;
+        }
+
+        let rows = '';
+        if (hasDaily)
+            rows += `<div class="mb-1"><span class="text-muted" style="font-size:0.875rem;">Minimum daily cost change:</span> <span class="fw-medium">${tenancy.anomalyMinDailyIncrease.toFixed(2)}</span> per day</div>`;
+        if (hasPct)
+            rows += `<div><span class="text-muted" style="font-size:0.875rem;">Minimum percentage change:</span> <span class="fw-medium">${(tenancy.anomalyMinPercentageIncrease * 100).toFixed(0)}%</span></div>`;
+        body.innerHTML = rows;
+    }
+
+    // ── Budget ────────────────────────────────────────────────────────────────
+
+    async function loadBudget() {
+        const body = document.getElementById('budget-body');
+        try {
+            const result = await apiGet(`/api/budgets?tenancyId=${tenancyId}&scope=Tenancy&take=1`);
+            currentBudget = result.items?.[0] ?? null;
+            renderBudget();
+        } catch {
+            body.innerHTML = '<p class="text-danger mb-0">Failed to load budget.</p>';
+        }
+    }
+
+    function renderBudget() {
+        const body = document.getElementById('budget-body');
+        const btn  = document.getElementById('edit-budget-btn');
+
+        if (!currentBudget) {
+            btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i>Add budget';
+            body.innerHTML = '<p class="text-muted mb-0">No tenancy budget configured.</p>';
+            return;
+        }
+
+        btn.innerHTML = '<i class="bi bi-pencil me-1"></i>Edit';
+
+        const b = currentBudget;
+        const pct = Math.min(Math.round(b.percentUsed), 100);
+        const barClass = b.percentUsed >= 100 ? 'bg-danger'
+                       : b.percentUsed >= 90  ? 'bg-warning'
+                       : 'bg-success';
+
+        const thresholds = (b.alertThresholds?.length)
+            ? b.alertThresholds.sort((a,c) => a - c).join('%, ') + '%'
+            : null;
+
+        body.innerHTML = `
+            <div class="d-flex align-items-start justify-content-between mb-3">
+                <div>
+                    <div class="fw-medium">${escHtml(b.name ?? b.tenancyName ?? 'Tenancy budget')}</div>
+                    <div class="text-muted" style="font-size:0.875rem;">${escHtml(b.period)} · ${formatCost(b.amount, b.currency)} limit</div>
+                </div>
+                <button class="btn btn-sm btn-outline-danger flex-shrink-0" id="remove-budget-btn">
+                    <i class="bi bi-trash3"></i>
+                </button>
+            </div>
+            <div class="mb-1 d-flex justify-content-between" style="font-size:0.875rem;">
+                <span>${formatCost(b.currentSpend, b.currency)} spent</span>
+                <span class="text-muted">${b.percentUsed.toFixed(1)}% of ${formatCost(b.amount, b.currency)}</span>
+            </div>
+            <div class="progress mb-3" style="height:8px;">
+                <div class="progress-bar ${barClass}" style="width:${pct}%"></div>
+            </div>
+            ${thresholds ? `<div class="text-muted" style="font-size:0.8125rem;"><i class="bi bi-bell me-1"></i>Alert at: ${thresholds}</div>` : ''}
+            <div class="text-muted" style="font-size:0.8125rem;">Period: ${formatDate(b.periodStart)} – ${formatDate(b.periodEnd)}</div>`;
+
+        document.getElementById('remove-budget-btn').addEventListener('click', () => {
+            deleteBudgetModal.show();
+        });
+    }
+
+    document.getElementById('edit-budget-btn').addEventListener('click', () => {
+        document.getElementById('budget-error').classList.add('d-none');
+
+        if (currentBudget) {
+            document.getElementById('budget-modal-title').textContent = 'Edit budget';
+            document.getElementById('budget-save-label').textContent = 'Save changes';
+            document.getElementById('budget-name').value     = currentBudget.name ?? '';
+            document.getElementById('budget-amount').value   = currentBudget.amount;
+            document.getElementById('budget-currency').value = currentBudget.currency;
+            document.getElementById('budget-period').value   = currentBudget.period;
+            // Restore threshold checkboxes
+            document.querySelectorAll('#budget-threshold-checks input[type=checkbox]').forEach(cb => {
+                cb.checked = (currentBudget.alertThresholds ?? []).includes(parseInt(cb.value));
+            });
+        } else {
+            document.getElementById('budget-modal-title').textContent = 'Add budget';
+            document.getElementById('budget-save-label').textContent = 'Add budget';
+            document.getElementById('budget-name').value     = '';
+            document.getElementById('budget-amount').value   = '';
+            document.getElementById('budget-currency').value = orgDefaultCurrency;
+            document.getElementById('budget-period').value   = 'Monthly';
+            document.querySelectorAll('#budget-threshold-checks input[type=checkbox]').forEach(cb => { cb.checked = false; });
+        }
+        budgetModal.show();
+    });
+
+    document.getElementById('budget-save-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('budget-spinner');
+        const errorEl = document.getElementById('budget-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const amount = parseFloat(document.getElementById('budget-amount').value);
+        const currency = document.getElementById('budget-currency').value.trim().toUpperCase();
+        const period   = document.getElementById('budget-period').value;
+        const name     = document.getElementById('budget-name').value.trim() || null;
+
+        if (isNaN(amount) || amount <= 0) {
+            errorEl.textContent = 'Please enter a valid budget amount.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false; spinner.classList.add('d-none');
+            return;
+        }
+        if (!currency || currency.length !== 3) {
+            errorEl.textContent = 'Currency must be a 3-character code (e.g. USD).';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false; spinner.classList.add('d-none');
+            return;
+        }
+
+        const thresholds = Array.from(
+            document.querySelectorAll('#budget-threshold-checks input[type=checkbox]:checked')
+        ).map(cb => parseInt(cb.value));
+
+        try {
+            let r;
+            if (currentBudget) {
+                r = await apiPut(`/api/budgets/${currentBudget.id}`, {
+                    name, amount, period,
+                    alertThresholds: thresholds.length ? thresholds : null,
+                });
+            } else {
+                r = await apiPost('/api/budgets', {
+                    scope: 'Tenancy',
+                    tenancyId,
+                    name, amount, currency, period,
+                    alertThresholds: thresholds.length ? thresholds : null,
+                });
+            }
+
+            if (r.ok || r.status === 201 || r.status === 204) {
+                budgetModal.hide();
+                showToast(currentBudget ? 'Budget updated' : 'Budget added', 'success');
+                await loadBudget();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to save budget.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('delete-budget-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('delete-budget-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/budgets/${currentBudget.id}`);
+            if (r.ok || r.status === 204) {
+                deleteBudgetModal.hide();
+                showToast('Budget removed', 'success');
+                await loadBudget();
+            } else {
+                showToast('Failed to remove budget', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Header buttons ────────────────────────────────────────────────────────
+
+    document.getElementById('toggle-enabled-btn').addEventListener('click', async function () {
+        try {
+            const r = await apiPut(`/api/tenancies/${tenancyId}`, { isEnabled: !tenancy.isEnabled });
+            if (r.ok || r.status === 204) {
+                showToast(tenancy.isEnabled ? 'Tenant disabled' : 'Tenant enabled', 'success');
+                await loadTenancy();
+            } else {
+                showToast('Failed to update tenancy', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        }
+    });
+
+    document.getElementById('delete-btn').addEventListener('click', function () {
+        document.getElementById('delete-tenancy-name').textContent = tenancy.name;
+        deleteModal.show();
+    });
+
+    document.getElementById('delete-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('delete-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/tenancies/${tenancyId}`);
+            if (r.ok || r.status === 204) {
+                window.location.href = '/settings/organisation/tenancies';
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                showToast(resp.error || 'Failed to delete tenancy', 'error');
+                deleteModal.hide();
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Credentials ───────────────────────────────────────────────────────────
+
+    document.getElementById('update-cred-btn').addEventListener('click', function () {
+        document.getElementById('update-cred-error').classList.add('d-none');
+        document.getElementById('update-cred-test-result').classList.add('d-none');
+        const sel = document.getElementById('uc-cred-type');
+        sel.value = 'ServicePrincipalSecret';
+        sel.dispatchEvent(new Event('change'));
+        ['uc-client-id', 'uc-client-secret', 'uc-cert-thumb'].forEach(id => {
+            document.getElementById(id).value = '';
+        });
+        updateCredModal.show();
+    });
+
+    document.getElementById('uc-cred-type').addEventListener('change', function () {
+        const isCert = this.value === 'ServicePrincipalCertificate';
+        const isMI   = this.value === 'ManagedIdentity';
+        document.getElementById('uc-sp-fields').style.display = isMI ? 'none' : '';
+        document.getElementById('uc-secret-field').style.display = isCert ? 'none' : '';
+        document.getElementById('uc-cert-field').classList.toggle('d-none', !isCert);
+    });
+
+    document.getElementById('update-cred-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('update-cred-spinner');
+        const errorEl = document.getElementById('update-cred-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const credType = document.getElementById('uc-cred-type').value;
+        const isMI     = credType === 'ManagedIdentity';
+        const isCert   = credType === 'ServicePrincipalCertificate';
+
+        const body = {
+            credentialType:        credType,
+            clientId:              isMI ? null : (document.getElementById('uc-client-id').value.trim() || null),
+            clientSecret:          (isMI || isCert) ? null : (document.getElementById('uc-client-secret').value || null),
+            certificateThumbprint: isCert ? (document.getElementById('uc-cert-thumb').value.trim() || null) : null,
+        };
+
+        if (!isMI && !body.clientId) {
+            errorEl.textContent = 'Client ID is required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+        if (!isMI && !isCert && !body.clientSecret) {
+            errorEl.textContent = 'Client secret is required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+        if (isCert && !body.certificateThumbprint) {
+            errorEl.textContent = 'Certificate thumbprint is required.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        try {
+            const r = await apiPut(`/api/tenancies/${tenancyId}`, body);
+            if (r.ok || r.status === 204) {
+                updateCredModal.hide();
+                showToast('Credential replaced', 'success');
+                await loadTenancy();
+            } else {
+                const text = await r.text().catch(() => '');
+                errorEl.textContent = text || 'Failed to replace credential.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Replace credential — test button ─────────────────────────────────────
+
+    document.getElementById('update-cred-test-btn').addEventListener('click', async function () {
+        const btn      = this;
+        const spinner  = document.getElementById('update-cred-test-spinner');
+        const icon     = document.getElementById('update-cred-test-icon');
+        const resultEl = document.getElementById('update-cred-test-result');
+        const errorEl  = document.getElementById('update-cred-error');
+
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        icon.classList.add('d-none');
+        resultEl.classList.add('d-none');
+        errorEl.classList.add('d-none');
+
+        const credTypeStr = document.getElementById('uc-cred-type').value;
+        const credTypeMap = { 'ServicePrincipalSecret': 0, 'ManagedIdentity': 1, 'ServicePrincipalCertificate': 2 };
+        const isMI   = credTypeStr === 'ManagedIdentity';
+        const isCert = credTypeStr === 'ServicePrincipalCertificate';
+
+        const body = {
+            name:                  tenancy.name,
+            azureTenantId:         tenancy.azureTenantId,
+            credentialType:        credTypeMap[credTypeStr] ?? 0,
+            clientId:              isMI  ? null : (document.getElementById('uc-client-id').value.trim() || null),
+            clientSecret:          (isMI || isCert) ? null : (document.getElementById('uc-client-secret').value || null),
+            certificateThumbprint: isCert ? (document.getElementById('uc-cert-thumb').value.trim() || null) : null,
+        };
+
+        try {
+            const r = await apiPost('/api/tenancies/test-credentials', body);
+            if (r.ok) {
+                const data = await r.json().catch(() => ({}));
+                const n = data.subscriptionCount ?? 0;
+                resultEl.className = 'alert alert-success';
+                resultEl.textContent = `Credentials valid — ${n} subscription${n === 1 ? '' : 's'} visible.`;
+            } else {
+                const data = await r.json().catch(() => ({}));
+                resultEl.className = 'alert alert-danger';
+                resultEl.textContent = data.error || 'Credential test failed.';
+            }
+        } catch {
+            resultEl.className = 'alert alert-danger';
+            resultEl.textContent = 'Could not connect to the server.';
+        }
+
+        resultEl.classList.remove('d-none');
+        btn.disabled = false;
+        spinner.classList.add('d-none');
+        icon.classList.remove('d-none');
+    });
+
+    // ── Cost-code tags ────────────────────────────────────────────────────────
+
+    document.getElementById('edit-cc-btn').addEventListener('click', function () {
+        document.getElementById('cc-prefix').value = tenancy.costCentreTagPrefix ?? '';
+        document.getElementById('cc-error').classList.add('d-none');
+        costCentreModal.show();
+    });
+
+    document.getElementById('cc-save-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('cc-spinner');
+        const errorEl = document.getElementById('cc-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const prefix = document.getElementById('cc-prefix').value.trim();
+        const body = prefix
+            ? { costCentreTagPrefix: prefix }
+            : { clearCostCentreTagPrefix: true };
+
+        try {
+            const r = await apiPut(`/api/tenancies/${tenancyId}`, body);
+            if (r.ok || r.status === 204) {
+                costCentreModal.hide();
+                showToast('Cost centre settings saved', 'success');
+                await loadTenancy();
+            } else {
+                const text = await r.text().catch(() => '');
+                errorEl.textContent = text || 'Failed to save cost-code settings.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Resource expiry tags ──────────────────────────────────────────────────
+
+    document.getElementById('edit-expiry-btn').addEventListener('click', function () {
+        document.getElementById('expiry-tag-name').value = tenancy.expiryTagName ?? '';
+        document.getElementById('expiry-error').classList.add('d-none');
+        expiryTagModal.show();
+    });
+
+    document.getElementById('expiry-save-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('expiry-spinner');
+        const errorEl = document.getElementById('expiry-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const tagName = document.getElementById('expiry-tag-name').value.trim();
+        const body = tagName
+            ? { expiryTagName: tagName }
+            : { clearExpiryTagName: true };
+
+        try {
+            const r = await apiPut(`/api/tenancies/${tenancyId}`, body);
+            if (r.ok || r.status === 204) {
+                expiryTagModal.hide();
+                showToast('Expiry tag settings saved', 'success');
+                await loadTenancy();
+            } else {
+                const text = await r.text().catch(() => '');
+                errorEl.textContent = text || 'Failed to save expiry tag settings.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    // ── Users ─────────────────────────────────────────────────────────────────
+
+    document.getElementById('grant-access-btn').addEventListener('click', function () {
+        const sel = document.getElementById('grant-user-select');
+        sel.innerHTML = '<option value="">Select a user…</option>';
+        orgMembers.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.userId;
+            opt.textContent = `${m.displayName} (${m.email})`;
+            sel.appendChild(opt);
+        });
+        document.getElementById('grant-role-select').value = 'Viewer';
+        document.getElementById('grant-error').classList.add('d-none');
+        grantAccessModal.show();
+    });
+
+    document.getElementById('grant-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('grant-spinner');
+        const errorEl = document.getElementById('grant-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const userId = document.getElementById('grant-user-select').value;
+        const role   = document.getElementById('grant-role-select').value;
+
+        if (!userId) {
+            errorEl.textContent = 'Please select a user.';
+            errorEl.classList.remove('d-none');
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+            return;
+        }
+
+        try {
+            const r = await apiPost(`/api/organisations/${org.id}/tenancies/${tenancyId}/access`, { userId, role });
+            if (r.ok || r.status === 204) {
+                grantAccessModal.hide();
+                showToast('Access granted', 'success');
+                await loadMembers();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to grant access.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    window.promptRevoke = function (userId, name) {
+        revokeTargetId = userId;
+        document.getElementById('revoke-user-name').textContent = name;
+        revokeModal.show();
+    };
+
+    document.getElementById('revoke-confirm').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('revoke-spinner');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiDelete(`/api/organisations/${org.id}/tenancies/${tenancyId}/access/${revokeTargetId}`);
+            if (r.ok || r.status === 204) {
+                revokeModal.hide();
+                showToast('Access removed', 'success');
+                await loadMembers();
+            } else {
+                showToast('Failed to remove access', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    window.promptChangeRole = function (userId, name, currentRole) {
+        // Re-use the grant modal with the user pre-selected and a "Update" label
+        const sel = document.getElementById('grant-user-select');
+        sel.innerHTML = `<option value="${escHtml(userId)}">${escHtml(name)}</option>`;
+        sel.disabled = true;
+        document.getElementById('grant-role-select').value = currentRole;
+        document.getElementById('grant-error').classList.add('d-none');
+        document.querySelector('#grantAccessModal .modal-title').textContent = 'Change role';
+        document.getElementById('grant-confirm').textContent = 'Save';
+        grantAccessModal.show();
+
+        // Reset on close
+        document.getElementById('grantAccessModal').addEventListener('hidden.bs.modal', function resetGrantModal() {
+            sel.disabled = false;
+            document.querySelector('#grantAccessModal .modal-title').textContent = 'Add user';
+            document.getElementById('grant-confirm').textContent = 'Add user';
+            this.removeEventListener('hidden.bs.modal', resetGrantModal);
+        });
+    };
+
+    // ── Anomaly sensitivity ───────────────────────────────────────────────────
+
+    document.getElementById('edit-anomaly-btn').addEventListener('click', function () {
+        const daily = tenancy.anomalyMinDailyIncrease;
+        const pct   = tenancy.anomalyMinPercentageIncrease;
+        document.getElementById('anomaly-min-daily').value = daily != null ? daily.toFixed(2) : '';
+        document.getElementById('anomaly-min-pct').value   = pct != null ? (pct * 100).toFixed(0) : '';
+        document.getElementById('anomaly-error').classList.add('d-none');
+        anomalyModal.show();
+    });
+
+    document.getElementById('anomaly-save-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('anomaly-spinner');
+        const errorEl = document.getElementById('anomaly-error');
+        btn.disabled  = true;
+        spinner.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+
+        const dailyRaw = document.getElementById('anomaly-min-daily').value.trim();
+        const pctRaw   = document.getElementById('anomaly-min-pct').value.trim();
+
+        const body = {};
+
+        if (dailyRaw === '') {
+            body.clearAnomalyMinDailyIncrease = true;
+        } else {
+            const v = parseFloat(dailyRaw);
+            if (isNaN(v) || v < 0) {
+                errorEl.textContent = 'Minimum daily cost change must be a positive number.';
+                errorEl.classList.remove('d-none');
+                btn.disabled = false;
+                spinner.classList.add('d-none');
+                return;
+            }
+            body.anomalyMinDailyIncrease = v;
+        }
+
+        if (pctRaw === '') {
+            body.clearAnomalyMinPercentageIncrease = true;
+        } else {
+            const v = parseFloat(pctRaw);
+            if (isNaN(v) || v < 0 || v > 100) {
+                errorEl.textContent = 'Minimum percentage change must be between 0 and 100.';
+                errorEl.classList.remove('d-none');
+                btn.disabled = false;
+                spinner.classList.add('d-none');
+                return;
+            }
+            // Store as a fraction (e.g. 10% → 0.10)
+            body.anomalyMinPercentageIncrease = v / 100;
+        }
+
+        try {
+            const r = await apiPut(`/api/tenancies/${tenancyId}`, body);
+            if (r.ok || r.status === 204) {
+                anomalyModal.hide();
+                showToast('Anomaly sensitivity saved', 'success');
+                await loadTenancy();
+            } else {
+                const text = await r.text().catch(() => '');
+                errorEl.textContent = text || 'Failed to save anomaly sensitivity settings.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+});
+
+function escHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+}

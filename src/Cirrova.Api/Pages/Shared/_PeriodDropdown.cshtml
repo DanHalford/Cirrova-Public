@@ -1,0 +1,45 @@
+@*
+    _PeriodDropdown — shared date-range picker dropdown.
+
+    Usage: embed inside any flex container; add "ms-auto" on the outer wrapper if you
+    want it pushed to the far right:
+
+        <div class="ms-auto">
+            <partial name="_PeriodDropdown" />
+        </div>
+
+    JS wiring (required in each consuming page):
+      • Read/set label : document.getElementById('period-dropdown-label')
+      • Bind items     : document.querySelectorAll('.period-dropdown-item')
+      • Custom range   : show/hide '#period-custom-range-row' as needed
+
+    Use computePeriod(), periodLabel() from charts.js to resolve period keys.
+*@
+<div class="dropdown">
+    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
+            id="period-dropdown-btn" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-calendar3 me-1"></i><span id="period-dropdown-label">Select period</span>
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end" style="min-width:210px;">
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="month">This month</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="week">This week</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><h6 class="dropdown-header">Relative dates</h6></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="7">Last 7 days</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="30">Last 30 days</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="90">Last 90 days</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><h6 class="dropdown-header">Calendar</h6></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="month">This month</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="this-quarter">This quarter</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="this-year">This year</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="last-month">Last month</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="last-quarter">Last quarter</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="last-3-months">Last 3 months</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="last-6-months">Last 6 months</a></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="last-12-months">Last 12 months</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item period-dropdown-item" href="#" data-period="custom">
+            <i class="bi bi-calendar-range me-1"></i>Custom date range</a></li>
+    </ul>
+</div>

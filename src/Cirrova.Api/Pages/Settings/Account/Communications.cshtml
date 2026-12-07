@@ -1,0 +1,118 @@
+@page "/settings/account/communications"
+@{
+    ViewData["Title"] = "Communications";
+}
+
+<div class="d-flex gap-4">
+    <partial name="_AccountNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Communications</h1>
+            <div class="text-muted">Choose which emails Cirrova sends you</div>
+        </div>
+
+        <div style="max-width:640px;">
+
+            <div class="card mb-4">
+                <div class="card-header fw-semibold">Scheduled emails</div>
+                <div class="card-body">
+                    <div id="comms-error" class="alert alert-danger d-none"></div>
+
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="weekly-digest-toggle" disabled />
+                        <label class="form-check-label fw-medium" for="weekly-digest-toggle">Weekly Cirrova update</label>
+                    </div>
+                    <div class="form-text mb-3" style="margin-left:2.5rem;">
+                        A Monday-morning summary of the insights that are still open and the cost anomalies that are
+                        still active, covering only the tenants you have been given access to. If there is nothing
+                        outstanding, you get a short all-clear instead.
+                    </div>
+                    <div class="form-text" style="margin-left:2.5rem;">
+                        Sent at 00:00 on Monday in your time zone, currently
+                        <strong id="digest-timezone">&mdash;</strong>.
+                        <a href="/settings/account/appearance">Change your time zone</a>.
+                    </div>
+                </div>
+                <div class="card-footer bg-transparent d-flex align-items-center gap-2">
+                    <button class="btn btn-outline-secondary btn-sm" id="send-preview-btn" disabled>
+                        <span id="send-preview-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                        Send me one now
+                    </button>
+                    <span class="text-muted" style="font-size:0.8125rem;">Delivers this week's update straight away, without affecting the schedule.</span>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    const toggle    = document.getElementById('weekly-digest-toggle');
+    const previewBtn = document.getElementById('send-preview-btn');
+    const errorEl   = document.getElementById('comms-error');
+
+    function showError(message) {
+        errorEl.textContent = message;
+        errorEl.classList.remove('d-none');
+    }
+
+    try {
+        const me = await apiGet('/api/auth/me');
+        toggle.checked = me.weeklyDigestEnabled !== false;
+        document.getElementById('digest-timezone').textContent = me.timeZoneId || 'UTC';
+        toggle.disabled = false;
+        previewBtn.disabled = false;
+    } catch {
+        showError('Could not load your communication preferences.');
+        return;
+    }
+
+    toggle.addEventListener('change', async function () {
+        const enabled = this.checked;
+        errorEl.classList.add('d-none');
+        this.disabled = true;
+        try {
+            const r = await apiPatch('/api/auth/me/preferences', { weeklyDigestEnabled: enabled });
+            if (r.ok) {
+                showToast(enabled ? 'Subscribed to the weekly update' : 'Unsubscribed from the weekly update', 'success');
+            } else {
+                this.checked = !enabled;
+                const data = await r.json().catch(() => ({}));
+                showError(data.error || 'Could not save your preference.');
+            }
+        } catch {
+            this.checked = !enabled;
+            showError('Could not connect to the server.');
+        } finally {
+            this.disabled = false;
+        }
+    });
+
+    previewBtn.addEventListener('click', async function () {
+        const spinner = document.getElementById('send-preview-spinner');
+        errorEl.classList.add('d-none');
+        this.disabled = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiPost('/api/auth/me/digest-preview', {});
+            if (r.ok) {
+                showToast('Sent — check your inbox', 'success');
+            } else {
+                const data = await r.json().catch(() => ({}));
+                showError(data.detail || data.error || 'Could not send the email.');
+            }
+        } catch {
+            showError('Could not connect to the server.');
+        } finally {
+            this.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+});
+</script>
+}

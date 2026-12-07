@@ -1,0 +1,290 @@
+@page "/org-settings/snapshots"
+@{
+    ViewData["Title"] = "Snapshots";
+}
+
+<div class="d-flex gap-4">
+<partial name="Settings/Organisation/_OrgNav" />
+<div class="flex-grow-1 min-width-0">
+
+<div class="page-header d-flex align-items-center justify-content-between">
+    <div>
+        <h1>Snapshots</h1>
+        <div class="text-muted">Collection history and status</div>
+    </div>
+    <button class="btn btn-primary btn-sm d-flex align-items-center gap-1" id="trigger-run-btn">
+        <i class="bi bi-play-fill"></i> Trigger snapshot
+    </button>
+</div>
+
+<div class="data-table-wrapper">
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Started</th>
+                    <th>Duration</th>
+                    <th>Resources</th>
+                    <th>Cost rows</th>
+                    <th>Utilisation rows</th>
+                    <th>Type</th>
+                    <th>Trigger</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="runs-tbody">
+                <tr><td colspan="9" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Trigger run modal -->
+<div class="modal fade" id="triggerRunModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Trigger collection snapshot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-3" style="font-size:0.875rem;">
+                    Select a tenant to collect from, or leave blank to collect from all tenants.
+                </p>
+                <div class="mb-3">
+                    <label class="form-label">Tenant <span class="text-muted">(optional)</span></label>
+                    <select class="form-select" id="trigger-tenancy-select">
+                        <option value="">All tenants</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Snapshot type</label>
+                    <select class="form-select" id="trigger-run-type-select">
+                        <option value="0">Standard — 24-hour metrics window</option>
+                        <option value="1">Deep history — 30-day metrics window</option>
+                    </select>
+                    <div class="form-text">Deep history collects 720 hourly data points per metric per resource instead of 24.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="trigger-run-confirm">
+                    <span id="trigger-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Start snapshot
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Cancel/purge confirm modal -->
+<div class="modal fade" id="cancelRunModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="cancel-modal-title">Cancel snapshot</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="cancel-modal-body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-danger btn-sm" id="cancel-run-confirm">
+                    <span id="cancel-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+</div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    let autoRefreshInterval = null;
+    let pendingActionRunId = null;
+    let pendingActionType = null; // 'cancel' | 'purge' | 'force-cancel'
+
+    const triggerModal = new bootstrap.Modal(document.getElementById('triggerRunModal'));
+    const cancelModal  = new bootstrap.Modal(document.getElementById('cancelRunModal'));
+
+    await Promise.all([loadRuns(), loadTenancies()]);
+
+    document.getElementById('trigger-run-btn').addEventListener('click', () => triggerModal.show());
+
+    document.getElementById('trigger-run-confirm').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('trigger-spinner');
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        const tenancyId = document.getElementById('trigger-tenancy-select').value || null;
+        const runType   = document.getElementById('trigger-run-type-select').value;
+        try {
+            const body = {};
+            if (tenancyId) body.tenancyId = tenancyId;
+            body.runType = parseInt(runType);
+            const r = await apiPost('/api/runs', body);
+            if (r.ok || r.status === 202) {
+                triggerModal.hide();
+                showToast('Snapshot triggered', 'success');
+                await loadRuns();
+            } else {
+                const body = await r.json().catch(() => ({}));
+                showToast(body.error || 'Failed to trigger snapshot', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('cancel-run-confirm').addEventListener('click', async function () {
+        const btn = this;
+        const spinner = document.getElementById('cancel-spinner');
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+
+        let body = {};
+        if (pendingActionType === 'cancel')       body = { force: false, purge: false };
+        if (pendingActionType === 'force-cancel') body = { force: true,  purge: false };
+        if (pendingActionType === 'purge')        body = { force: false, purge: true };
+        if (pendingActionType === 'force-purge')  body = { force: true,  purge: true };
+
+        try {
+            const r = await apiDelete(`/api/runs/${pendingActionRunId}`, body);
+            if (r.ok || r.status === 204) {
+                cancelModal.hide();
+                showToast('Done', 'success');
+                await loadRuns();
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                showToast(resp.error || resp || 'Operation failed', 'error');
+            }
+        } catch {
+            showToast('Could not connect', 'error');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    async function loadRuns() {
+        const tbody = document.getElementById('runs-tbody');
+        try {
+            const runs = await apiGet('/api/runs?count=50');
+
+            if (runs.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><i class="bi bi-arrow-repeat"></i><p>No snapshots yet.</p></div></td></tr>';
+                stopAutoRefresh();
+                return;
+            }
+
+            tbody.innerHTML = runs.map(r => renderRunRow(r)).join('');
+
+            // Bind action buttons
+            tbody.querySelectorAll('[data-action]').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    const id = this.dataset.runId;
+                    const action = this.dataset.action;
+                    promptAction(id, action);
+                });
+            });
+
+            // Auto-refresh while any run is active
+            const hasActive = runs.some(r => r.status === 'Pending' || r.status === 'Running' || r.status === 'Processing');
+            if (hasActive) {
+                startAutoRefresh();
+            } else {
+                stopAutoRefresh();
+            }
+        } catch (e) {
+            tbody.innerHTML = '<tr><td colspan="8" class="text-danger text-center p-3">Failed to load runs.</td></tr>';
+        }
+    }
+
+    function renderRunRow(r) {
+        const isActive = r.status === 'Pending' || r.status === 'Running' || r.status === 'Processing';
+        const isTerminal = r.status === 'Completed' || r.status === 'Failed' || r.status === 'Cancelled';
+
+        let actions = '';
+        if (r.status === 'Pending') {
+            actions += `<button class="btn btn-sm btn-outline-warning btn-sm-icon me-1" title="Cancel" data-action="cancel" data-run-id="${r.id}"><i class="bi bi-x-lg"></i></button>`;
+        }
+        if (r.status === 'Running') {
+            actions += `<button class="btn btn-sm btn-outline-warning btn-sm-icon me-1" title="Force cancel" data-action="force-cancel" data-run-id="${r.id}"><i class="bi bi-stop-fill"></i></button>`;
+        }
+        if (isTerminal) {
+            actions += `<button class="btn btn-sm btn-outline-danger btn-sm-icon" title="Purge" data-action="purge" data-run-id="${r.id}"><i class="bi bi-trash3"></i></button>`;
+        }
+
+        const isDeepHistory = r.runType === 'DeepHistory';
+        const runTypeBadge  = isDeepHistory
+            ? `<span class="badge bg-indigo bg-opacity-10 text-indigo" style="font-size:0.75rem;font-weight:500;background-color:rgba(99,102,241,0.1)!important;color:#6366f1!important;" title="30-day metrics window">deep history</span>`
+            : `<span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;font-weight:500;">standard</span>`;
+
+        return `<tr>
+            <td>${runStatusBadge(r.status)}</td>
+            <td>${formatDate(r.startedAt)}</td>
+            <td>${formatDuration(r.startedAt, r.completedAt)}</td>
+            <td>${(r.resourcesCollected || 0).toLocaleString()}</td>
+            <td>${(r.costRowsCollected || 0).toLocaleString()}</td>
+            <td>${(r.utilisationRowsCollected || 0).toLocaleString()}</td>
+            <td>${runTypeBadge}</td>
+            <td><span class="badge bg-secondary bg-opacity-10 text-secondary" style="font-size:0.75rem;font-weight:500;">${(r.triggerSource || '').toLowerCase()}</span></td>
+            <td class="text-end">${actions}</td>
+        </tr>`;
+    }
+
+    function promptAction(runId, action) {
+        pendingActionRunId = runId;
+        pendingActionType = action;
+
+        const titles = {
+            'cancel': 'Cancel snapshot',
+            'force-cancel': 'Force cancel snapshot',
+            'purge': 'Purge snapshot'
+        };
+        const bodies = {
+            'cancel': 'Are you sure you want to cancel this pending snapshot?',
+            'force-cancel': 'Force-cancel this snapshot even though it is currently running?',
+            'purge': 'Delete this snapshot and all its collected data permanently?'
+        };
+        document.getElementById('cancel-modal-title').textContent = titles[action] || 'Confirm';
+        document.getElementById('cancel-modal-body').textContent = bodies[action] || 'Are you sure?';
+        cancelModal.show();
+    }
+
+    async function loadTenancies() {
+        try {
+            const tenancies = await apiGet('/api/tenancies');
+            const sel = document.getElementById('trigger-tenancy-select');
+            tenancies.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = t.name;
+                sel.appendChild(opt);
+            });
+        } catch (e) { /* ignore */ }
+    }
+
+    function startAutoRefresh() {
+        if (autoRefreshInterval) return;
+        autoRefreshInterval = setInterval(loadRuns, 8000);
+    }
+
+    function stopAutoRefresh() {
+        if (autoRefreshInterval) {
+            clearInterval(autoRefreshInterval);
+            autoRefreshInterval = null;
+        }
+    }
+});
+</script>
+}

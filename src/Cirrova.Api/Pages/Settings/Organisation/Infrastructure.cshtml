@@ -1,0 +1,271 @@
+@page "/org-settings/infrastructure"
+@{
+    ViewData["Title"] = "Organisation — Infrastructure";
+}
+
+<div id="access-denied" class="d-none">
+    <div class="empty-state">
+        <i class="bi bi-lock"></i>
+        <p>You don't have access to this page.</p>
+    </div>
+</div>
+
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
+    <div class="flex-grow-1 min-width-0">
+
+        <div class="page-header">
+            <h1>Infrastructure</h1>
+            <div class="text-muted">Connection details for all services Cirrova depends on</div>
+        </div>
+
+        <!-- Build version -->
+        <div class="alert alert-secondary d-flex align-items-center gap-2 mb-4" style="max-width: 66.66%;">
+            <i class="bi bi-box-seam text-muted"></i>
+            <span class="text-muted small">Build version</span>
+            <span id="build-version" class="fw-medium font-monospace small ms-1"></span>
+        </div>
+
+        <div class="row">
+            <div class="col-12 col-lg-8">
+
+                <!-- Database -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-database text-muted"></i> PostgreSQL
+                        <button class="btn btn-outline-secondary btn-sm ms-auto" onclick="testConnection('sql', 'PostgreSQL', this)">
+                            <i class="bi bi-activity"></i> Test
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Server</span>
+                            <span id="db-server" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Database</span>
+                            <span id="db-name" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Database Statistics -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-bar-chart-line text-muted"></i> Database Statistics
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Cost data points</span>
+                            <span id="stat-cost-data-points" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Metric data points</span>
+                            <span id="stat-metric-data-points" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Key Vault -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-shield-lock text-muted"></i> Key Vault
+                        <button class="btn btn-outline-secondary btn-sm ms-auto" onclick="testConnection('keyvault', 'Key Vault', this)">
+                            <i class="bi bi-activity"></i> Test
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">URI</span>
+                            <span id="kv-uri" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Time series -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-bar-chart text-muted"></i> Metrics and logs
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Storage</span>
+                            <span id="ts-engine" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Metric retention</span>
+                            <span id="ts-metric-retention" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Log retention</span>
+                            <span id="ts-log-retention" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Report storage -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-archive text-muted"></i> Report storage
+                        <button class="btn btn-outline-secondary btn-sm ms-auto" onclick="testConnection('storage', 'Report storage', this)">
+                            <i class="bi bi-activity"></i> Test
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Type</span>
+                            <span id="storage-type" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Location</span>
+                            <span id="storage-location" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div id="storage-container-row" class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Container</span>
+                            <span id="storage-container" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Managed Identity -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-person-badge text-muted"></i> Managed Identity
+                    </div>
+                    <div class="card-body">
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Client ID</span>
+                            <span id="identity-client-id" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Email -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-envelope text-muted"></i> Email
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Transport</span>
+                            <span id="email-provider" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Server</span>
+                            <span id="email-detail" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Collection -->
+                <div class="card mb-4">
+                    <div class="card-header fw-semibold d-flex align-items-center gap-2">
+                        <i class="bi bi-arrow-repeat text-muted"></i> Collection
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Currency</span>
+                            <span id="collection-currency" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Max concurrent</span>
+                            <span id="collection-concurrency" class="fw-medium font-monospace small"></span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@section Scripts {
+<style>
+    .detail-label {
+        min-width: 130px;
+        flex-shrink: 0;
+        font-size: 0.875rem;
+        color: var(--bs-secondary-color);
+    }
+    .not-configured {
+        font-size: 0.8rem;
+        color: var(--bs-secondary-color);
+        font-style: italic;
+    }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    if (!requireAuth()) return;
+
+    if (!getCurrentOrg()?.isOwner) {
+        document.getElementById('access-denied').classList.remove('d-none');
+        return;
+    }
+
+    function setValue(id, value) {
+        const el = document.getElementById(id);
+        if (value) {
+            el.textContent = value;
+        } else {
+            el.innerHTML = '<span class="not-configured">Not configured</span>';
+        }
+    }
+
+    try {
+        const d = await apiGet(`/api/admin/platform/infrastructure`);
+
+        setValue('build-version',        d.build?.version);
+        setValue('db-server',            d.database?.server);
+        setValue('db-name',              d.database?.database);
+
+        const fmt = n => (n != null ? n.toLocaleString() : null);
+        setValue('stat-cost-data-points',   fmt(d.dbStats?.costDataPoints));
+        setValue('stat-metric-data-points', fmt(d.dbStats?.metricDataPoints));
+
+        setValue('kv-uri',               d.keyVault?.uri);
+        const days = n => (n == null ? null : n > 0 ? `${n} days` : 'Kept indefinitely');
+        setValue('ts-engine',            d.timeSeries?.timescaleVersion
+                                             ? `TimescaleDB ${d.timeSeries.timescaleVersion}`
+                                             : 'PostgreSQL (TimescaleDB not enabled)');
+        setValue('ts-metric-retention',  days(d.timeSeries?.metricRetentionDays));
+        setValue('ts-log-retention',     days(d.timeSeries?.logRetentionDays));
+        setValue('storage-type',         d.storage?.type);
+        setValue('storage-location',     d.storage?.location);
+        setValue('storage-container',    d.storage?.containerName);
+        if (!d.storage?.containerName)
+            document.getElementById('storage-container-row').classList.add('d-none');
+        setValue('identity-client-id',   d.identity?.managedIdentityClientId);
+        setValue('email-provider',       d.email?.provider);
+        setValue('email-detail',         d.email?.detail);
+        setValue('collection-currency',  d.collection?.currencyCode);
+        setValue('collection-concurrency', d.collection?.maxConcurrentSubscriptions);
+
+        document.getElementById('org-layout').classList.remove('d-none');
+    } catch {
+        document.getElementById('access-denied').classList.remove('d-none');
+    }
+});
+
+async function testConnection(service, label, btn) {
+    const originalHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span>';
+    try {
+        const r = await apiPost(`/api/admin/platform/infrastructure/test/${service}`);
+        if (r.ok) {
+            showToast(`${label}: connection successful.`, 'success');
+        } else {
+            let detail = `HTTP ${r.status}`;
+            try { const body = await r.json(); if (body.detail) detail = body.detail; } catch {}
+            showToast(`${label}: ${detail}`, 'danger', 6000);
+        }
+    } catch (err) {
+        showToast(`${label}: ${err.message}`, 'danger', 6000);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalHtml;
+    }
+}
+</script>
+}
