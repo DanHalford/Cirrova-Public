@@ -20,6 +20,10 @@ public class ResourceCostSummaryConfiguration : IEntityTypeConfiguration<Resourc
     {
         builder.HasNoKey();
 
+        // No table: without this, EF keeps a default table mapping alongside the SQL query and
+        // migrations would create an empty "ResourceCostSummaries" table.
+        builder.ToTable((string?)null);
+
         builder.Property(c => c.ResourceArmId).IsRequired().HasMaxLength(1000);
         builder.Property(c => c.AvgDailyCost).HasColumnType("decimal(18,6)");
         builder.Property(c => c.EstimatedMonthlyCost).HasColumnType("decimal(18,6)");
