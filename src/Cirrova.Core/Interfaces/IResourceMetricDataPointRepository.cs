@@ -39,7 +39,7 @@ public interface IResourceMetricDataPointRepository
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Returns the total number of metric data points stored in ADX.
+    /// Returns the total number of stored metric data points.
     /// </summary>
     Task<long> CountAsync(CancellationToken cancellationToken = default);
 }

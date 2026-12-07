@@ -61,8 +61,7 @@ public class KustoClusterResource : AzureResourceBase, IHasMetrics
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// Age of the oldest materialized view in minutes.
-    /// Directly tracks how stale ResourceMetricDataPointsMV is.
+    /// Age of the cluster's oldest materialized view, in minutes.
     /// </summary>
     public double? MaterializedViewAgeMinsAvg { get; init; }
     public double? MaterializedViewAgeMinsMax { get; init; }

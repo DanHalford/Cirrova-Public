@@ -1,7 +1,6 @@
 using Azure.Core;
 using Azure.Identity;
 using Cirrova.Core.Interfaces;
-using Cirrova.Infrastructure.Adx;
 using Cirrova.Infrastructure.Auth;
 using Cirrova.Infrastructure.Collection;
 using Cirrova.Infrastructure.Data;
@@ -15,10 +14,7 @@ using Cirrova.Infrastructure.Pricing;
 using Cirrova.Infrastructure.Recommendations;
 using Cirrova.Infrastructure.Reporting;
 using Cirrova.Infrastructure.Repositories;
-using Kusto.Data;
-using Kusto.Data.Common;
-using Kusto.Data.Net.Client;
-using Kusto.Ingest;
+using Cirrova.Infrastructure.TimeSeries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,59 +58,14 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISnapshotRunRepository, SnapshotRunRepository>();
         services.AddScoped<IResourceRepository, ResourceRepository>();
         // -----------------------------------------------------------------------
-        // ADX clients
+        // Time series (metrics and application log; TimescaleDB when available)
         // -----------------------------------------------------------------------
-        services.AddSingleton<AdxOptions>(_ =>
-            configuration.GetSection(AdxOptions.SectionName).Get<AdxOptions>()!);
-
-        services.AddSingleton<TokenCredential>(sp =>
-        {
-            var opts = sp.GetRequiredService<AdxOptions>();
-            return opts.HasClientCredentials
-                ? new ClientSecretCredential(opts.TenantId, opts.ClientId, opts.ClientSecret)
-                : new DefaultAzureCredential(new DefaultAzureCredentialOptions
-                {
-                    ManagedIdentityClientId = configuration["ManagedIdentityClientId"]
-                });
-        });
-
-        services.AddSingleton<ICslQueryProvider>(sp =>
-        {
-            var opts       = sp.GetRequiredService<AdxOptions>();
-            var credential = sp.GetRequiredService<TokenCredential>();
-            var kcsb = new KustoConnectionStringBuilder(opts.ClusterUri)
-                .WithAadTokenProviderAuthentication(() =>
-                {
-                    var token = credential.GetToken(
-                        new TokenRequestContext(["https://kusto.kusto.windows.net/.default"]),
-                        CancellationToken.None);
-                    return token.Token;
-                });
-            return KustoClientFactory.CreateCslQueryProvider(kcsb);
-        });
-
-        services.AddSingleton<IKustoIngestClient>(sp =>
-        {
-            var opts       = sp.GetRequiredService<AdxOptions>();
-            var credential = sp.GetRequiredService<TokenCredential>();
-
-            // ManagedStreamingIngestClient uses the cluster URI directly (not the ingest-* endpoint).
-            // It attempts streaming ingestion first (low-latency, immediate availability) for payloads
-            // within the streaming size limit, and automatically falls back to queued ingestion for
-            // larger ones. If the streaming policy is not enabled on the table the fallback is
-            // transparent, so this is a safe drop-in replacement for the previous queued-only client.
-            var kcsb = new KustoConnectionStringBuilder(opts.ClusterUri)
-                .WithAadTokenProviderAuthentication(() =>
-                {
-                    var token = credential.GetToken(
-                        new TokenRequestContext(["https://kusto.kusto.windows.net/.default"]),
-                        CancellationToken.None);
-                    return token.Token;
-                });
-            return KustoIngestFactory.CreateManagedStreamingIngestClient(kcsb);
-        });
-
-        services.AddScoped<IResourceMetricDataPointRepository, AdxResourceMetricDataPointRepository>();
+        services.AddSingleton(TimeSeriesOptions.FromConfiguration(configuration));
+        var logConnectionString = configuration.GetConnectionString("CirrovaDb");
+        if (!string.IsNullOrWhiteSpace(logConnectionString))
+            services.AddSingleton(new PostgresLogSink(logConnectionString));
+        services.AddScoped<IApplicationLogRepository, ApplicationLogRepository>();
+        services.AddScoped<IResourceMetricDataPointRepository, PgResourceMetricDataPointRepository>();
         services.AddScoped<IAzureLocationRepository, AzureLocationRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IOrganisationRepository, OrganisationRepository>();

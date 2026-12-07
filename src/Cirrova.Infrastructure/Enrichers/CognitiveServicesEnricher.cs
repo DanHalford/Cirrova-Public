@@ -25,7 +25,7 @@ public sealed class CognitiveServicesEnricher : IResourceEnricher
         _logger = logger;
     }
 
-    // Internal metric names stored in ADX
+    // Internal metric names stored in ResourceMetricDataPoints
     public const string MetricTotalCalls      = "total_calls";
     public const string MetricSuccessfulCalls = "successful_calls";
     public const string MetricTotalErrors     = "total_errors";

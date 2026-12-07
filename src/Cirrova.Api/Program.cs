@@ -10,19 +10,17 @@ using Microsoft.OpenApi;
 using Scalar.AspNetCore;
 using Cirrova.Api.Json;
 using Cirrova.Core.Interfaces;
-using Cirrova.Infrastructure.Adx;
 using Cirrova.Infrastructure.Data;
 using Cirrova.Infrastructure.Extensions;
 using Cirrova.Infrastructure.Logging;
-using Kusto.Ingest;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using Serilog.Sinks.PeriodicBatching;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Serilog — configured after infrastructure DI so the ADX sink can reuse the
-// shared IKustoIngestClient and AdxOptions already registered in the container.
+// Serilog — console, plus the ApplicationLogs table that backs the Activity log page.
+// The PostgreSQL sink is registered in DI (AddInfrastructure) so it is disposed on shutdown.
 builder.Host.UseSerilog((ctx, services, loggerConfig) =>
 {
     loggerConfig
@@ -31,12 +29,11 @@ builder.Host.UseSerilog((ctx, services, loggerConfig) =>
         .Enrich.FromLogContext()
         .WriteTo.Console();
 
-    var adxOptions = services.GetService<AdxOptions>();
-    if (adxOptions is not null)
+    var logSink = services.GetService<PostgresLogSink>();
+    if (logSink is not null)
     {
-        var ingestClient = services.GetRequiredService<IKustoIngestClient>();
         loggerConfig.WriteTo.Sink(new PeriodicBatchingSink(
-            new AdxLogSink(ingestClient, adxOptions.Database),
+            logSink,
             new PeriodicBatchingSinkOptions
             {
                 BatchSizeLimit = 50,
@@ -46,7 +43,7 @@ builder.Host.UseSerilog((ctx, services, loggerConfig) =>
     }
 });
 
-// Key Vault — loaded early so all subsequent config reads (ADX, JWT, etc.) can use its secrets.
+// Key Vault — loaded early so all subsequent config reads (database, JWT, etc.) can use its secrets.
 // Skipped in Development: appsettings.Development.json provides all local overrides, and loading
 // Key Vault last would override the local connection strings with the production ones.
 // Production: Managed Identity replaces the need for explicit credentials.
@@ -93,6 +90,7 @@ builder.Services.AddHostedService<ScheduledCollectionBackgroundService>();
 builder.Services.AddHostedService<ReportBackgroundService>();
 builder.Services.AddHostedService<ScheduledReportBackgroundService>();
 builder.Services.AddHostedService<DataRetentionBackgroundService>();
+builder.Services.AddHostedService<TimeSeriesMaintenanceBackgroundService>();
 builder.Services.AddHostedService<WebhookRetryBackgroundService>();
 builder.Services.AddHostedService<SnapshotRunWatchdogBackgroundService>();
 builder.Services.AddHostedService<CredentialValidationBackgroundService>();

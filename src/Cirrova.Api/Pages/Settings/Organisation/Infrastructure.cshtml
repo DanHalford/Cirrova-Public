@@ -82,22 +82,23 @@
                     </div>
                 </div>
 
-                <!-- Azure Data Explorer -->
+                <!-- Time series -->
                 <div class="card mb-4">
                     <div class="card-header fw-semibold d-flex align-items-center gap-2">
-                        <i class="bi bi-bar-chart text-muted"></i> Azure Data Explorer
-                        <button class="btn btn-outline-secondary btn-sm ms-auto" onclick="testConnection('adx', 'Azure Data Explorer', this)">
-                            <i class="bi bi-activity"></i> Test
-                        </button>
+                        <i class="bi bi-bar-chart text-muted"></i> Metrics and logs
                     </div>
                     <div class="card-body">
                         <div class="mb-2 d-flex gap-2 align-items-baseline">
-                            <span class="detail-label">Cluster</span>
-                            <span id="adx-cluster" class="fw-medium font-monospace small"></span>
+                            <span class="detail-label">Storage</span>
+                            <span id="ts-engine" class="fw-medium font-monospace small"></span>
+                        </div>
+                        <div class="mb-2 d-flex gap-2 align-items-baseline">
+                            <span class="detail-label">Metric retention</span>
+                            <span id="ts-metric-retention" class="fw-medium font-monospace small"></span>
                         </div>
                         <div class="d-flex gap-2 align-items-baseline">
-                            <span class="detail-label">Database</span>
-                            <span id="adx-database" class="fw-medium font-monospace small"></span>
+                            <span class="detail-label">Log retention</span>
+                            <span id="ts-log-retention" class="fw-medium font-monospace small"></span>
                         </div>
                     </div>
                 </div>
@@ -223,8 +224,12 @@ document.addEventListener('DOMContentLoaded', async function () {
         setValue('stat-metric-data-points', fmt(d.dbStats?.metricDataPoints));
 
         setValue('kv-uri',               d.keyVault?.uri);
-        setValue('adx-cluster',          d.adx?.clusterUri);
-        setValue('adx-database',         d.adx?.database);
+        const days = n => (n == null ? null : n > 0 ? `${n} days` : 'Kept indefinitely');
+        setValue('ts-engine',            d.timeSeries?.timescaleVersion
+                                             ? `TimescaleDB ${d.timeSeries.timescaleVersion}`
+                                             : 'PostgreSQL (TimescaleDB not enabled)');
+        setValue('ts-metric-retention',  days(d.timeSeries?.metricRetentionDays));
+        setValue('ts-log-retention',     days(d.timeSeries?.logRetentionDays));
         setValue('storage-account',      d.storage?.accountName);
         setValue('storage-endpoint',     d.storage?.blobEndpoint);
         setValue('storage-container',    d.storage?.containerName);

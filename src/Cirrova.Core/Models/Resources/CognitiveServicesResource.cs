@@ -62,7 +62,7 @@ public class CognitiveServicesResource : AzureResourceBase, IHasMetrics
 
     /// <summary>
     /// Hourly metric data points populated during enrichment.
-    /// Transient — extracted by the collection pipeline and written to ADX;
+    /// Transient — extracted by the collection pipeline and written to ResourceMetricDataPoints;
     /// never persisted on this entity.
     /// </summary>
     public IReadOnlyList<ResourceMetricDataPoint> MetricDataPoints { get; init; } = [];

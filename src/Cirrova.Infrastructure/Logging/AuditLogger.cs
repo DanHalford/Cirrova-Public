@@ -6,8 +6,8 @@ namespace Cirrova.Infrastructure.Logging;
 
 /// <summary>
 /// Writes structured audit events via <see cref="ILogger"/>. Serilog picks these up and
-/// routes them to the ADX sink. The <c>OrganisationId</c>, <c>UserId</c>, <c>EventType</c>,
-/// <c>IpAddress</c>, and <c>UserAgent</c> scope properties are mapped to dedicated ADX columns.
+/// routes them to the PostgreSQL log sink. The <c>OrganisationId</c>, <c>UserId</c>, <c>EventType</c>,
+/// <c>IpAddress</c>, and <c>UserAgent</c> scope properties are mapped to dedicated <c>ApplicationLogs</c> columns.
 /// IP address and user agent are captured automatically from the ambient HTTP request when present.
 /// </summary>
 public sealed class AuditLogger(

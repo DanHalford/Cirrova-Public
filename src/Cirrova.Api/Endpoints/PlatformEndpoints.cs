@@ -4,11 +4,11 @@ using Azure.Storage.Blobs;
 using Cirrova.Api.Extensions;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
-using Cirrova.Infrastructure.Adx;
+using Cirrova.Core.Models;
 using Cirrova.Infrastructure.Data;
 using Cirrova.Infrastructure.Email;
 using Cirrova.Infrastructure.Reporting;
-using Kusto.Data.Common;
+using Cirrova.Infrastructure.TimeSeries;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
@@ -124,8 +124,7 @@ public static class PlatformEndpoints
         // text, and a system-only flag (entries written by background services, with no
         // associated organisation).
         group.MapGet("/logs", async (
-            ICslQueryProvider queryClient,
-            AdxOptions adxOptions,
+            IApplicationLogRepository logRepository,
             DateTime? from,
             DateTime? to,
             string? level,
@@ -142,60 +141,33 @@ public static class PlatformEndpoints
             var fromUtc = (from ?? DateTime.UtcNow.AddDays(-1)).ToUniversalTime();
             var toUtc   = (to   ?? DateTime.UtcNow).ToUniversalTime();
 
-            const string kql = """
-                declare query_parameters(
-                    p_org_id:string,
-                    p_from:datetime,
-                    p_to:datetime,
-                    p_level:string,
-                    p_event_type:string,
-                    p_search:string,
-                    p_platform_only:bool,
-                    p_take:long
-                );
-                ApplicationLogs
-                | where Timestamp between (p_from .. p_to)
-                | where isempty(p_org_id)    or OrganisationId == p_org_id
-                | where not(p_platform_only) or isempty(OrganisationId)
-                | where isempty(p_level)      or Level     == p_level
-                | where isempty(p_event_type) or EventType == p_event_type
-                | where isempty(p_search)     or RenderedMessage contains p_search
-                | order by Timestamp desc
-                | take p_take
-                | project Timestamp, Level, EventType, RenderedMessage, OrganisationId, UserId, Exception, IpAddress, UserAgent, Properties = tostring(Properties)
-                """;
-
-            var crp = new ClientRequestProperties();
-            crp.SetParameter("p_org_id",       orgId.HasValue ? orgId.Value.ToString() : "");
-            crp.SetParameter("p_from",         fromUtc);
-            crp.SetParameter("p_to",           toUtc);
-            crp.SetParameter("p_level",        level      ?? "");
-            crp.SetParameter("p_event_type",   eventType  ?? "");
-            crp.SetParameter("p_search",       search     ?? "");
-            crp.SetParameter("p_platform_only", platformOnly);
-            crp.SetParameter("p_take",         (long)take);
-
             try
             {
-                using var reader = await queryClient.ExecuteQueryAsync(adxOptions.Database, kql, crp, ct);
-                var rows = new List<object>();
-                while (reader.Read())
+                var entries = await logRepository.QueryAsync(new ApplicationLogQuery
                 {
-                    rows.Add(new
-                    {
-                        timestamp       = reader.GetDateTime(0),
-                        level           = reader.IsDBNull(1) ? null : reader.GetString(1),
-                        eventType       = reader.IsDBNull(2) ? null : reader.GetString(2),
-                        renderedMessage = reader.IsDBNull(3) ? null : reader.GetString(3),
-                        organisationId  = reader.IsDBNull(4) ? null : reader.GetString(4),
-                        userId          = reader.IsDBNull(5) ? null : reader.GetString(5),
-                        exception       = reader.IsDBNull(6) ? null : reader.GetString(6),
-                        ipAddress       = reader.IsDBNull(7) ? null : reader.GetString(7),
-                        userAgent       = reader.IsDBNull(8) ? null : reader.GetString(8),
-                        properties      = reader.IsDBNull(9) ? null : reader.GetString(9),
-                    });
-                }
-                return Results.Ok(rows);
+                    From           = fromUtc,
+                    To             = toUtc,
+                    OrganisationId = orgId,
+                    SystemOnly     = platformOnly,
+                    Level          = level,
+                    EventType      = eventType,
+                    Search         = search,
+                    Take           = take,
+                }, ct);
+
+                return Results.Ok(entries.Select(e => new
+                {
+                    timestamp       = e.Timestamp,
+                    level           = e.Level,
+                    eventType       = e.EventType,
+                    renderedMessage = e.RenderedMessage,
+                    organisationId  = e.OrganisationId?.ToString(),
+                    userId          = e.UserId?.ToString(),
+                    exception       = e.Exception,
+                    ipAddress       = e.IpAddress,
+                    userAgent       = e.UserAgent,
+                    properties      = e.Properties,
+                }));
             }
             catch (Exception ex)
             {
@@ -210,6 +182,7 @@ public static class PlatformEndpoints
             IConfiguration configuration,
             CirrovaDbContext db,
             IResourceMetricDataPointRepository metricRepo,
+            TimeSeriesOptions timeSeriesOptions,
             CancellationToken ct) =>
         {
             string? dbServer = null, dbName = null;
@@ -243,6 +216,15 @@ public static class PlatformEndpoints
             try { metricDataPointCount = await metricRepo.CountAsync(ct); }
             catch { metricDataPointCount = null; }
 
+            string? timescaleVersion;
+            try
+            {
+                timescaleVersion = await db.Database
+                    .SqlQueryRaw<string>("SELECT extversion AS \"Value\" FROM pg_extension WHERE extname = 'timescaledb'")
+                    .FirstOrDefaultAsync(ct);
+            }
+            catch { timescaleVersion = null; }
+
             var buildVersion = System.Reflection.Assembly.GetExecutingAssembly()
                 .GetName().Version?.ToString() ?? "unknown";
 
@@ -252,7 +234,7 @@ public static class PlatformEndpoints
                 database = new { server = dbServer, database = dbName },
                 dbStats  = new { costDataPoints = costDataPointCount, metricDataPoints = metricDataPointCount },
                 keyVault = new { uri = configuration["KeyVaultUri"] },
-                adx      = new { clusterUri = configuration["Cirrova:Adx:ClusterUri"], database = configuration["Cirrova:Adx:Database"] },
+                timeSeries = new { timescaleVersion, metricRetentionDays = timeSeriesOptions.MetricRetentionDays, logRetentionDays = timeSeriesOptions.LogRetentionDays },
                 storage  = new { accountName = storageAccount, blobEndpoint = storageBlobEndpoint, containerName = configuration["Cirrova:Storage:ContainerName"] },
                 identity = new { managedIdentityClientId = configuration["ManagedIdentityClientId"] },
                 email    = new { tenantId = configuration["Cirrova:Email:TenantId"], clientId = configuration["Cirrova:Email:ClientId"] },
@@ -281,26 +263,6 @@ public static class PlatformEndpoints
         })
         .WithName("TestSqlConnection")
         .WithSummary("Admin: test connectivity to the PostgreSQL database");
-
-        // POST /api/admin/platform/infrastructure/test/adx
-        group.MapPost("/infrastructure/test/adx", async (
-            ICslQueryProvider queryClient,
-            AdxOptions adxOptions,
-            CancellationToken ct) =>
-        {
-            try
-            {
-                using var reader = await queryClient.ExecuteQueryAsync(
-                    adxOptions.Database, "print now()", new ClientRequestProperties());
-                return Results.NoContent();
-            }
-            catch (Exception ex)
-            {
-                return Results.Problem(detail: ex.Message, statusCode: 503);
-            }
-        })
-        .WithName("TestAdxConnection")
-        .WithSummary("Admin: test connectivity to Azure Data Explorer");
 
         // POST /api/admin/platform/infrastructure/test/storage
         group.MapPost("/infrastructure/test/storage", async (

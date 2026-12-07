@@ -118,6 +118,8 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
     /// computed dynamically from <see cref="ResourceDailyCosts"/>.
     /// </summary>
     public DbSet<ResourceCostSummary> ResourceCostSummaries => Set<ResourceCostSummary>();
+    public DbSet<ResourceMetricDataPoint> ResourceMetricDataPoints => Set<ResourceMetricDataPoint>();
+    public DbSet<ApplicationLogEntry> ApplicationLogs => Set<ApplicationLogEntry>();
 
     // -------------------------------------------------------------------------
     // Concrete resource type sets (TPC — each maps to its own table)
@@ -194,6 +196,8 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
         modelBuilder.ApplyConfiguration(new AzureResourceBaseConfiguration());
         modelBuilder.ApplyConfiguration(new ResourceDailyCostConfiguration());
         modelBuilder.ApplyConfiguration(new ResourceCostSummaryConfiguration());
+        modelBuilder.ApplyConfiguration(new ResourceMetricDataPointConfiguration());
+        modelBuilder.ApplyConfiguration(new ApplicationLogEntryConfiguration());
         modelBuilder.ApplyConfiguration(new RecommendationConfiguration());
         modelBuilder.ApplyConfiguration(new CostAnomalyConfiguration());
         modelBuilder.ApplyConfiguration(new BudgetConfiguration());

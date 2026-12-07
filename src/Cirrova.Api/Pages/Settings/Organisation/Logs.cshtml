@@ -183,7 +183,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     document.getElementById('to-date').value   = toLocalDatetimeInput(now);
     document.getElementById('from-date').value = toLocalDatetimeInput(yesterday);
 
-    // Sort state — default matches the KQL order (newest first)
+    // Sort state — default matches the server order (newest first)
     let allRows = [];
     let sortCol = 'timestamp';
     let sortDir = 'desc';
