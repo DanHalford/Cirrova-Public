@@ -21,7 +21,6 @@ public interface IAuditLogger
     // ── Organisations ─────────────────────────────────────────────────────────
     void OrganisationCreated(Guid organisationId, string name, Guid createdByUserId);
     void OrganisationRenamed(Guid organisationId, string oldName, string newName, Guid renamedByUserId);
-    void OrganisationDeleted(Guid organisationId, string name, Guid deletedByUserId);
     void OrganisationSsoConfigChanged(Guid organisationId, string action, Guid changedByUserId);
     void OrganisationLogoChanged(Guid organisationId, string action, Guid changedByUserId);
     void OrganisationMfaEnforcementChanged(Guid organisationId, bool enforced, Guid changedByUserId);

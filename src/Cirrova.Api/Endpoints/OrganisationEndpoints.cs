@@ -20,64 +20,6 @@ public static class OrganisationEndpoints
             .WithTags("Organisations")
             .RequireAuthorization();
 
-        // GET /api/organisations — platform admin only, lists all organisations.
-        group.MapGet("/", async (
-            IOrganisationRepository orgRepo,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            if (!currentUser.IsPlatformAdmin)
-                return Results.Forbid();
-
-            var orgs = await orgRepo.GetAllAsync(ct);
-            return Results.Ok(orgs.Select(o => new { o.Id, o.Name, o.Slug, o.CreatedAt }));
-        })
-        .WithName("ListOrganisations")
-        .WithSummary("Platform admin: list all organisations");
-
-        // POST /api/organisations — platform admin only, creates a new organisation.
-        group.MapPost("/", async (
-            CreateOrganisationRequest body,
-            IOrganisationRepository orgRepo,
-            IAuditLogger auditLogger,
-            ICurrentUser currentUser,
-            IConfiguration configuration,
-            CancellationToken ct) =>
-        {
-            if (!currentUser.IsPlatformAdmin)
-                return Results.Forbid();
-
-            if (string.IsNullOrWhiteSpace(body.Name))
-                return Results.BadRequest(new { error = "Organisation name is required." });
-
-            var slug = System.Text.RegularExpressions.Regex
-                .Replace(body.Name.ToLowerInvariant().Replace(' ', '-'), @"[^a-z0-9\-]", "")
-                .Trim('-');
-
-            // Assign a schedule slot by spreading orgs evenly across the collection interval.
-            // Slot index = existingOrgCount % totalSlots; offset = slotIndex * granularityMinutes.
-            var intervalHours    = int.TryParse(configuration["Cirrova:SnapshotSchedule:IntervalHours"],    out var ih) ? ih : 6;
-            var granularityMins  = int.TryParse(configuration["Cirrova:SnapshotSchedule:SlotGranularityMinutes"], out var gm) ? gm : 1;
-            var totalSlots       = (intervalHours * 60) / Math.Max(1, granularityMins);
-            var existingOrgCount = await orgRepo.CountAsync(ct);
-            var scheduleOffset   = (existingOrgCount % totalSlots) * granularityMins;
-
-            var org = await orgRepo.CreateAsync(new Organisation
-            {
-                Id                    = Guid.NewGuid(),
-                Name                  = body.Name.Trim(),
-                Slug                  = slug,
-                CreatedAt             = DateTime.UtcNow,
-                ScheduleIntervalHours = intervalHours,
-                ScheduleOffsetMinutes = scheduleOffset
-            }, ct);
-
-            auditLogger.OrganisationCreated(org.Id, org.Name, currentUser.UserId);
-            return Results.Created($"/api/organisations/{org.Id}", new { org.Id, org.Name, org.Slug, org.CreatedAt });
-        })
-        .WithName("CreateOrganisation")
-        .WithSummary("Platform admin: create a new organisation");
-
         // GET /api/organisations/{id}
         group.MapGet("/{id:guid}", async (
             Guid id,
@@ -88,12 +30,8 @@ public static class OrganisationEndpoints
             var org = await orgRepo.GetByIdAsync(id, ct);
             if (org is null) return Results.NotFound();
 
-            // Platform admins can view any organisation; regular users must be members.
-            if (!currentUser.IsPlatformAdmin)
-            {
-                var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-                if (membership is null) return Results.Forbid();
-            }
+            var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
+            if (membership is null) return Results.Forbid();
 
             return Results.Ok(org.ToResponse());
         })
@@ -116,6 +54,20 @@ public static class OrganisationEndpoints
             var org = await orgRepo.GetByIdAsync(id, ct);
             if (org is null) return Results.NotFound();
 
+            string? renamedFrom = null;
+            if (body.Name is not null)
+            {
+                var name = body.Name.Trim();
+                if (name.Length == 0 || name.Length > 200)
+                    return Results.BadRequest(new { error = "Organisation name must be between 1 and 200 characters." });
+
+                if (name != org.Name)
+                {
+                    renamedFrom = org.Name;
+                    org.Name = name;
+                }
+            }
+
             if (body.DefaultCurrency is not null)
             {
                 if (body.DefaultCurrency.Length != 3)
@@ -129,6 +81,9 @@ public static class OrganisationEndpoints
                 org.EnforceMfa = body.EnforceMfa.Value;
 
             await orgRepo.UpdateAsync(org, ct);
+
+            if (renamedFrom is not null)
+                auditLogger.OrganisationRenamed(id, renamedFrom, org.Name, currentUser.UserId);
 
             if (body.EnforceMfa.HasValue && body.EnforceMfa.Value != originalEnforceMfa)
                 auditLogger.OrganisationMfaEnforcementChanged(id, org.EnforceMfa, currentUser.UserId);
@@ -224,28 +179,19 @@ public static class OrganisationEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
-            // Platform admins can invite to any org without being a member.
             // Org owners and tenancy admins can invite within their org.
-            OrganisationMembership? callerMembership = null;
-            if (!currentUser.IsPlatformAdmin)
-            {
-                callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-                if (callerMembership is null) return Results.Forbid();
+            var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
+            if (callerMembership is null) return Results.Forbid();
 
-                if (!callerMembership.IsOwner)
-                {
-                    var tenancyMemberships = await orgRepo.GetTenancyMembershipsForUserAsync(currentUser.UserId, id, ct);
-                    if (!tenancyMemberships.Any(m => m.Role == Cirrova.Core.Enums.TenancyRole.Admin))
-                        return Results.Forbid();
-                }
+            if (!callerMembership.IsOwner)
+            {
+                var tenancyMemberships = await orgRepo.GetTenancyMembershipsForUserAsync(currentUser.UserId, id, ct);
+                if (!tenancyMemberships.Any(m => m.Role == Cirrova.Core.Enums.TenancyRole.Admin))
+                    return Results.Forbid();
             }
 
             var org = await orgRepo.GetByIdAsync(id, ct);
             if (org is null) return Results.NotFound();
-
-            // If the org has no members yet, the first user added becomes the owner automatically.
-            var existingMembers = await orgRepo.GetMembersAsync(id, ct);
-            var isFirstMember = existingMembers.Count == 0;
 
             var existingUser = await userRepo.GetByEmailAsync(body.Email, ct);
 
@@ -265,7 +211,7 @@ public static class OrganisationEndpoints
                 {
                     UserId = existingUser.Id,
                     OrganisationId = id,
-                    IsOwner = isFirstMember,
+                    IsOwner = false,
                     JoinedAt = DateTime.UtcNow,
                     InvitedByUserId = currentUser.UserId
                 }, ct);
@@ -314,7 +260,7 @@ public static class OrganisationEndpoints
                 {
                     UserId = newUser.Id,
                     OrganisationId = id,
-                    IsOwner = isFirstMember,
+                    IsOwner = false,
                     JoinedAt = DateTime.UtcNow,
                     InvitedByUserId = currentUser.UserId
                 }, ct);
@@ -346,7 +292,7 @@ public static class OrganisationEndpoints
                 {
                     UserId = newUser.Id,
                     OrganisationId = id,
-                    IsOwner = isFirstMember,
+                    IsOwner = false,
                     JoinedAt = DateTime.UtcNow,
                     InvitedByUserId = currentUser.UserId
                 }, ct);
@@ -377,12 +323,9 @@ public static class OrganisationEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
-            if (!currentUser.IsPlatformAdmin)
-            {
-                var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-                if (callerMembership is null || !callerMembership.IsOwner)
-                    return Results.Forbid();
-            }
+            var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
+            if (callerMembership is null || !callerMembership.IsOwner)
+                return Results.Forbid();
 
             var org = await orgRepo.GetByIdAsync(id, ct);
             if (org is null) return Results.NotFound();
@@ -433,12 +376,9 @@ public static class OrganisationEndpoints
             ICurrentUser currentUser,
             CancellationToken ct) =>
         {
-            if (!currentUser.IsPlatformAdmin)
-            {
-                var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-                if (callerMembership is null || !callerMembership.IsOwner)
-                    return Results.Forbid();
-            }
+            var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
+            if (callerMembership is null || !callerMembership.IsOwner)
+                return Results.Forbid();
 
             var targetMembership = await orgRepo.GetMembershipAsync(userId, id, ct);
             if (targetMembership is null)

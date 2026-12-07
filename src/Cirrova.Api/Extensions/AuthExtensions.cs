@@ -34,11 +34,12 @@ public static class AuthExtensions
                         Encoding.UTF8.GetBytes(configuration["Jwt:SigningKey"]!))
                 };
 
-                // MFA-pending and org-pending tokens share the signing key, issuer and audience
-                // of full tokens, so without this check they would authenticate against any
-                // authorised route — letting a password-only caller reach /api/auth/mfa/setup
-                // or register a passkey before completing the second factor. They are only
-                // valid as request bodies to /login/mfa and /login/select-org.
+                // MFA-pending tokens share the signing key, issuer and audience of full tokens,
+                // so without this check they would authenticate against any authorised route —
+                // letting a password-only caller reach /api/auth/mfa/setup or register a passkey
+                // before completing the second factor. They are only valid as the request body
+                // to /login/mfa. (org_pending is still refused, so a token from an older
+                // multi-organisation build can never be used as a bearer token.)
                 options.Events = new JwtBearerEvents
                 {
                     OnTokenValidated = ctx =>
@@ -75,10 +76,13 @@ public static class AuthExtensions
                 .RequireAuthenticatedUser()
                 .Build();
 
-            options.AddPolicy("PlatformAdmin", policy => policy
+            // Install-wide administration (email, infrastructure, logs, reference data).
+            // Organisation owners are the administrators; API keys never qualify. Ownership
+            // is re-checked against the database so a demotion takes effect immediately.
+            options.AddPolicy(OrgOwnerPolicy, policy => policy
                 .AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
                 .RequireAuthenticatedUser()
-                .RequireClaim("platform_admin", "true"));
+                .AddRequirements(new OrgOwnerRequirement()));
 
             options.AddPolicy("PublicApi", policy => policy
                 .AddAuthenticationSchemes("ApiKey")
@@ -92,6 +96,7 @@ public static class AuthExtensions
                 .RequireAuthenticatedUser());
         });
 
+        services.AddScoped<IAuthorizationHandler, OrgOwnerAuthorizationHandler>();
         services.AddScoped<SignInService>();
 
         var passkeyConfig = PasskeyConfiguration.FromConfiguration(configuration);
@@ -111,4 +116,5 @@ public static class AuthExtensions
     }
 
     public const string InteractivePolicy = "Interactive";
+    public const string OrgOwnerPolicy = "OrgOwner";
 }

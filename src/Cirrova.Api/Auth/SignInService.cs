@@ -5,7 +5,7 @@ using Cirrova.Core.Models.Identity;
 
 namespace Cirrova.Api.Auth;
 
-/// <summary>Authentication methods a sign-in can complete with. Embedded in org-pending tokens and audit events.</summary>
+/// <summary>Authentication methods a sign-in can complete with. Recorded in audit events.</summary>
 public static class SignInMethods
 {
     public const string Password = "password";
@@ -46,8 +46,8 @@ public sealed record SignInOutcome(AuthResponse? Response, SignInFailure Failure
 
 /// <summary>
 /// Everything that happens after a user's identity has been verified, whatever the method:
-/// organisation selection, platform-admin-only tokens, forced password change, organisation
-/// MFA enforcement, audit logging and token issue. Callers verify the credential (and any
+/// resolving the install's organisation, forced password change, organisation MFA
+/// enforcement, audit logging and token issue. Callers verify the credential (and any
 /// second factor) first, then hand the user here.
 /// </summary>
 public sealed class SignInService(
@@ -58,11 +58,9 @@ public sealed class SignInService(
 {
     /// <param name="user">The user whose credential has been verified.</param>
     /// <param name="method">One of <see cref="SignInMethods"/>.</param>
-    /// <param name="organisationId">The organisation to sign in to, when the caller has already chosen one.</param>
     public async Task<SignInOutcome> CompleteAsync(
         User user,
         string method,
-        Guid? organisationId,
         CancellationToken ct)
     {
         if (user.IsDisabled)
@@ -73,57 +71,15 @@ public sealed class SignInService(
 
         var memberships = await orgRepo.GetMembershipsForUserAsync(user.Id, ct);
 
-        // Platform admins with no org memberships get a restricted token for admin operations only.
+        // An install has exactly one organisation, so a user has at most one membership.
+        // A user without one has been removed from the organisation and cannot sign in.
         if (memberships.Count == 0)
         {
-            if (!user.IsPlatformAdmin)
-            {
-                auditLogger.UserLoginFailed(user.Email, "no organisation membership");
-                return SignInOutcome.Forbidden;
-            }
-
-            await userRepo.UpdateLastLoginAsync(user.Id, ct);
-            auditLogger.UserLoggedIn(user.Id, user.Email, Guid.Empty, method);
-            var adminToken = tokenService.IssuePlatformAdminToken(user);
-            return SignInOutcome.Success(new AuthResponse
-            {
-                Status = "ok",
-                Token = adminToken.Token,
-                ExpiresAt = adminToken.ExpiresAt,
-                User = user.ToResponse()
-            });
+            auditLogger.UserLoginFailed(user.Email, "no organisation membership");
+            return SignInOutcome.Forbidden;
         }
 
-        OrganisationMembership membership;
-        if (organisationId.HasValue)
-        {
-            var match = memberships.FirstOrDefault(m => m.OrganisationId == organisationId.Value);
-            if (match is null)
-            {
-                auditLogger.UserLoginFailed(user.Email, "specified organisation not accessible");
-                return SignInOutcome.Forbidden;
-            }
-            membership = match;
-        }
-        else if (memberships.Count > 1)
-        {
-            // Multiple orgs and no selection — require the client to choose. The method is
-            // carried in the token so select-org applies the same rules on the way back in.
-            var orgPending = tokenService.IssueOrgPendingToken(user, method);
-            return SignInOutcome.Success(new AuthResponse
-            {
-                Status = "org_selection_required",
-                OrgPendingToken = orgPending.Token,
-                ExpiresAt = orgPending.ExpiresAt,
-                User = user.ToResponse(),
-                Organisations = memberships.Select(m => m.Organisation.ToSummaryResponse(m.IsOwner)).ToList()
-            });
-        }
-        else
-        {
-            membership = memberships[0];
-        }
-
+        var membership = memberships[0];
         var org = membership.Organisation;
 
         // Must change password — issue full token so they can call change-password, but don't set LastLoginAt yet

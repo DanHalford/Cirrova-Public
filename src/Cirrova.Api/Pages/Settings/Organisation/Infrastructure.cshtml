@@ -1,6 +1,6 @@
-@page "/platform/infrastructure"
+@page "/org-settings/infrastructure"
 @{
-    ViewData["Title"] = "Infrastructure";
+    ViewData["Title"] = "Organisation — Infrastructure";
 }
 
 <div id="access-denied" class="d-none">
@@ -10,8 +10,8 @@
     </div>
 </div>
 
-<div id="platform-layout" class="d-flex gap-4 d-none">
-    <partial name="_PlatformNav" />
+<div id="org-layout" class="d-flex gap-4 d-none">
+    <partial name="_OrgNav" />
     <div class="flex-grow-1 min-width-0">
 
         <div class="page-header">
@@ -197,8 +197,7 @@
 document.addEventListener('DOMContentLoaded', async function () {
     if (!requireAuth()) return;
 
-    const user = getCurrentUser();
-    if (!user?.isPlatformAdmin) {
+    if (!getCurrentOrg()?.isOwner) {
         document.getElementById('access-denied').classList.remove('d-none');
         return;
     }
@@ -235,7 +234,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         setValue('collection-currency',  d.collection?.currencyCode);
         setValue('collection-concurrency', d.collection?.maxConcurrentSubscriptions);
 
-        document.getElementById('platform-layout').classList.remove('d-none');
+        document.getElementById('org-layout').classList.remove('d-none');
     } catch {
         document.getElementById('access-denied').classList.remove('d-none');
     }

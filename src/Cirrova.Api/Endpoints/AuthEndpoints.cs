@@ -23,14 +23,15 @@ public static class AuthEndpoints
             .WithTags("Auth");
 
         // POST /api/auth/register
-        // Bootstrap endpoint — creates the first organisation and its owner account.
-        // Returns 409 if any organisation already exists.
+        // First-run setup — creates the install's single organisation and its owner account.
+        // Returns 409 once the organisation exists, so it can only ever be used once.
         group.MapPost("/register", async (
             RegisterRequest body,
             IUserRepository userRepo,
             IOrganisationRepository orgRepo,
             IPasswordHasher hasher,
             ITokenService tokenService,
+            IAuditLogger auditLogger,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(body.Email) ||
@@ -63,7 +64,6 @@ public static class AuthEndpoints
                 Email           = body.Email.Trim().ToLowerInvariant(),
                 DisplayName     = body.DisplayName.Trim(),
                 PasswordHash    = hasher.Hash(body.Password),
-                IsPlatformAdmin = true,
                 CreatedAt       = DateTime.UtcNow
             }, ct);
 
@@ -76,6 +76,7 @@ public static class AuthEndpoints
             }, ct);
 
             await userRepo.UpdateLastLoginAsync(user.Id, ct);
+            auditLogger.OrganisationCreated(org.Id, org.Name, user.Id);
 
             var tokenResult = tokenService.IssueToken(user, org, isOwner: true);
             return Results.Ok(tokenResult.ToAuthResponse(user, org, isOwner: true));
@@ -155,7 +156,7 @@ public static class AuthEndpoints
                 });
             }
 
-            var outcome = await signIn.CompleteAsync(user, SignInMethods.Password, body.OrganisationId, ct);
+            var outcome = await signIn.CompleteAsync(user, SignInMethods.Password, ct);
             return outcome.ToResult();
         })
         .WithName("Login")
@@ -194,73 +195,11 @@ public static class AuthEndpoints
                 return Results.BadRequest(new { error = "Invalid authenticator code." });
             }
 
-            var outcome = await signIn.CompleteAsync(user, SignInMethods.Totp, organisationId: null, ct);
+            var outcome = await signIn.CompleteAsync(user, SignInMethods.Totp, ct);
             return outcome.ToResult();
         })
         .WithName("LoginMfa")
         .WithSummary("Complete login with a TOTP authenticator code");
-
-        // POST /api/auth/login/select-org
-        // Completes login when the user has multiple organisations and must choose one.
-        group.MapPost("/login/select-org", async (
-            SelectOrgRequest body,
-            IUserRepository userRepo,
-            IAuditLogger auditLogger,
-            SignInService signIn,
-            IConfiguration configuration,
-            CancellationToken ct) =>
-        {
-            var tokenData = ValidateOrgPendingTokenWithMethod(body.OrgPendingToken, configuration);
-            if (tokenData is null)
-            {
-                auditLogger.UserLoginFailed("(unknown)", "invalid org-pending token");
-                return Results.Unauthorized();
-            }
-
-            var (userId, authMethod) = tokenData.Value;
-            var user = await userRepo.GetByIdAsync(userId, ct);
-            if (user is null)
-            {
-                auditLogger.UserLoginFailed($"(user:{userId})", "user not found");
-                return Results.Unauthorized();
-            }
-
-            // The org-pending token carries the method the user authenticated with, so MFA
-            // enforcement and forced password change apply exactly as for a single-org sign-in.
-            var outcome = await signIn.CompleteAsync(user, authMethod, body.OrganisationId, ct);
-            return outcome.ToResult();
-        })
-        .WithName("LoginSelectOrg")
-        .WithSummary("Complete login by selecting an organisation when the account belongs to multiple");
-
-        // POST /api/auth/switch-org
-        // Re-issues a token for a different organisation the authenticated user belongs to.
-        group.MapPost("/switch-org", async (
-            SwitchOrgRequest body,
-            ICurrentUser currentUser,
-            IUserRepository userRepo,
-            IOrganisationRepository orgRepo,
-            ITokenService tokenService,
-            CancellationToken ct) =>
-        {
-            var user = await userRepo.GetByIdAsync(currentUser.UserId, ct);
-            if (user is null || user.IsDisabled)
-                return Results.Unauthorized();
-
-            var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, body.OrganisationId, ct);
-            if (membership is null)
-                return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(body.OrganisationId, ct);
-            if (org is null)
-                return Results.NotFound();
-
-            var tokenResult = tokenService.IssueToken(user, org, membership.IsOwner);
-            return Results.Ok(tokenResult.ToAuthResponse(user, org, membership.IsOwner));
-        })
-        .WithName("SwitchOrg")
-        .WithSummary("Re-issue a token for a different organisation the current user belongs to")
-        .RequireAuthorization();
 
         // GET /api/auth/me
         group.MapGet("/me", async (
@@ -581,7 +520,7 @@ public static class AuthEndpoints
 
             // Consistent with password login: if the user belongs to multiple orgs,
             // send them to the org selection screen regardless of how they authenticated.
-            var outcome = await signIn.CompleteAsync(user, SignInMethods.Sso, organisationId: null, ct);
+            var outcome = await signIn.CompleteAsync(user, SignInMethods.Sso, ct);
             if (outcome.Response is not { } authResponse)
                 return Results.Redirect("/login?error=sso_no_org");
 
@@ -836,46 +775,6 @@ public static class AuthEndpoints
     private static Guid? ValidateMfaPendingToken(string token, IConfiguration configuration) =>
         ValidatePendingToken(token, "mfa_pending", configuration);
 
-    private static Guid? ValidateOrgPendingToken(string token, IConfiguration configuration) =>
-        ValidatePendingToken(token, "org_pending", configuration);
-
-    /// <summary>Validates an org-pending token and returns both the user ID and the embedded auth method.</summary>
-    private static (Guid UserId, string AuthMethod)? ValidateOrgPendingTokenWithMethod(string token, IConfiguration configuration)
-    {
-        try
-        {
-            var key = new SymmetricSecurityKey(
-                Encoding.UTF8.GetBytes(configuration["Jwt:SigningKey"]!));
-
-            var handler = new JwtSecurityTokenHandler();
-            var principal = handler.ValidateToken(token, new TokenValidationParameters
-            {
-                ValidateIssuerSigningKey = true,
-                IssuerSigningKey = key,
-                ValidateIssuer = true,
-                ValidIssuer = configuration["Jwt:Issuer"],
-                ValidateAudience = true,
-                ValidAudience = configuration["Jwt:Audience"],
-                ValidateLifetime = true,
-                ClockSkew = TimeSpan.Zero
-            }, out _);
-
-            if (principal.FindFirstValue("org_pending") != "true") return null;
-
-            var sub = principal.FindFirstValue(JwtRegisteredClaimNames.Sub)
-                   ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            if (!Guid.TryParse(sub, out var id)) return null;
-
-            var method = principal.FindFirstValue("auth_method") ?? "password";
-            return (id, method);
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
     /// <summary>
     /// True if this host can resolve the given time zone id. Browsers report IANA ids
     /// (e.g. <c>Europe/London</c>), which .NET resolves on Windows as well as Linux.
@@ -895,5 +794,3 @@ public static class AuthEndpoints
 }
 
 internal record IdentifyRequest(string Email);
-internal record SelectOrgRequest(string OrgPendingToken, Guid OrganisationId);
-internal record SwitchOrgRequest(Guid OrganisationId);

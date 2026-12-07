@@ -280,7 +280,6 @@ app.MapBudgetEndpoints();
 app.MapTenancyEventEndpoints();
 app.MapReportEndpoints();
 app.MapTagPolicyEndpoints();
-app.MapLogEndpoints();
 app.MapCostEndpoints();
 app.MapPlatformEndpoints();
 app.MapPublicApiV1Endpoints();

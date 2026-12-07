@@ -6,13 +6,11 @@ namespace Cirrova.Core.Interfaces;
 public interface IOrganisationRepository
 {
     Task<IReadOnlyList<Organisation>> GetAllAsync(CancellationToken cancellationToken = default);
-    Task<int> CountAsync(CancellationToken cancellationToken = default);
     Task<Organisation?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<Organisation?> GetBySlugAsync(string slug, CancellationToken cancellationToken = default);
     Task<bool> AnyExistsAsync(CancellationToken cancellationToken = default);
     Task<Organisation> CreateAsync(Organisation organisation, CancellationToken cancellationToken = default);
     Task UpdateAsync(Organisation organisation, CancellationToken cancellationToken = default);
-    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<OrganisationMembership?> GetMembershipAsync(Guid userId, Guid organisationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OrganisationMembership>> GetMembersAsync(Guid organisationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<OrganisationMembership>> GetMembershipsForUserAsync(Guid userId, CancellationToken cancellationToken = default);

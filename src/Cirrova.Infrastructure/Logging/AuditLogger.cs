@@ -68,12 +68,6 @@ public sealed class AuditLogger(
             logger.LogInformation("Organisation renamed from {OldName} to {NewName}", oldName, newName);
     }
 
-    public void OrganisationDeleted(Guid organisationId, string name, Guid deletedByUserId)
-    {
-        using (Scope(organisationId, deletedByUserId, "OrganisationDeleted"))
-            logger.LogInformation("Organisation {OrganisationName} deleted", name);
-    }
-
     public void OrganisationSsoConfigChanged(Guid organisationId, string action, Guid changedByUserId)
     {
         using (Scope(organisationId, changedByUserId, "OrganisationSsoConfigChanged"))

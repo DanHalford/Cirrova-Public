@@ -1,6 +1,7 @@
 using Azure.Core;
 using Azure.Security.KeyVault.Secrets;
 using Azure.Storage.Blobs;
+using Cirrova.Api.Extensions;
 using Cirrova.Core.Enums;
 using Cirrova.Core.Interfaces;
 using Cirrova.Infrastructure.Adx;
@@ -21,284 +22,7 @@ public static class PlatformEndpoints
     {
         var group = app.MapGroup("/api/admin/platform")
             .WithTags("Admin")
-            .RequireAuthorization("PlatformAdmin");
-
-        // GET /api/admin/platform/stats
-        // Returns platform-level statistics: total organisation and tenancy counts.
-        group.MapGet("/stats", async (
-            IOrganisationRepository orgRepo,
-            ITenancyRepository tenancyRepo,
-            CancellationToken ct) =>
-        {
-            var orgs     = await orgRepo.GetAllAsync(ct);
-            var tenancies = await tenancyRepo.GetAllAsync(cancellationToken: ct);
-            return Results.Ok(new
-            {
-                orgCount     = orgs.Count,
-                tenancyCount = tenancies.Count,
-            });
-        })
-        .WithName("GetPlatformStats")
-        .WithSummary("Platform admin: get platform-level statistics");
-
-        // GET /api/admin/platform/organisations
-        // Returns all organisations with their snapshot schedule.
-        group.MapGet("/organisations", async (
-            IOrganisationRepository orgRepo,
-            CancellationToken ct) =>
-        {
-            var orgs = await orgRepo.GetAllAsync(ct);
-            return Results.Ok(orgs.Select(o => new
-            {
-                o.Id,
-                o.Name,
-                o.Slug,
-                o.CreatedAt,
-                o.ScheduleIntervalHours,
-                o.ScheduleOffsetMinutes,
-            }));
-        })
-        .WithName("GetPlatformOrganisations")
-        .WithSummary("Platform admin: list organisations with schedule data");
-
-        // GET /api/admin/platform/organisations/{id}
-        group.MapGet("/organisations/{id:guid}", async (
-            Guid id,
-            IOrganisationRepository orgRepo,
-            CancellationToken ct) =>
-        {
-            var o = await orgRepo.GetByIdAsync(id, ct);
-            if (o is null) return Results.NotFound();
-
-            return Results.Ok(new
-            {
-                o.Id,
-                o.Name,
-                o.Slug,
-                o.CreatedAt,
-                o.ScheduleIntervalHours,
-                o.ScheduleOffsetMinutes,
-            });
-        })
-        .WithName("GetPlatformOrganisation")
-        .WithSummary("Platform admin: get a single organisation with schedule data");
-
-        // PATCH /api/admin/platform/organisations/{id}
-        // Renames an organisation. Platform admin only.
-        group.MapPatch("/organisations/{id:guid}", async (
-            Guid id,
-            RenameOrganisationRequest body,
-            IOrganisationRepository orgRepo,
-            IAuditLogger auditLogger,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            if (string.IsNullOrWhiteSpace(body.Name))
-                return Results.BadRequest(new { error = "Organisation name is required." });
-
-            var org = await orgRepo.GetByIdAsync(id, ct);
-            if (org is null) return Results.NotFound();
-
-            var oldName = org.Name;
-            org.Name = body.Name.Trim();
-            await orgRepo.UpdateAsync(org, ct);
-
-            auditLogger.OrganisationRenamed(id, oldName, org.Name, currentUser.UserId);
-            return Results.Ok(new { org.Id, org.Name, org.Slug, org.CreatedAt });
-        })
-        .WithName("RenamePlatformOrganisation")
-        .WithSummary("Platform admin: rename an organisation");
-
-        // DELETE /api/admin/platform/organisations/{id}
-        // Deletes an organisation and all its data (tenancies, resources, runs, members).
-        // All members are removed; user accounts with no remaining org memberships are deleted.
-        group.MapDelete("/organisations/{id:guid}", async (
-            Guid id,
-            IOrganisationRepository orgRepo,
-            ITenancyRepository tenancyRepo,
-            ISnapshotRunRepository runRepo,
-            IUserRepository userRepo,
-            IReportRepository reportRepo,
-            IAuditLogger auditLogger,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            var org = await orgRepo.GetByIdAsync(id, ct);
-            if (org is null) return Results.NotFound();
-
-            // Delete each tenancy and all its associated data (resources, costs, anomalies, runs).
-            var tenancies = await orgRepo.GetTenanciesForOrgAsync(id, ct);
-            foreach (var tenancy in tenancies)
-                await tenancyRepo.DeleteAsync(tenancy.Id, ct);
-
-            // Purge any snapshot runs still referencing this org (e.g. cross-tenancy runs detached by tenancy deletion).
-            await runRepo.DeleteAllForOrganisationAsync(id, ct);
-
-            // Remove each member; delete user accounts that have no other org memberships.
-            var members = await orgRepo.GetMembersAsync(id, ct);
-            foreach (var membership in members)
-            {
-                await orgRepo.RemoveMemberAsync(membership.UserId, id, ct);
-
-                var remaining = await orgRepo.GetMembershipsForUserAsync(membership.UserId, ct);
-                if (remaining.Count == 0)
-                {
-                    var owners = members.Where(m => m.IsOwner).ToList();
-                    var fallbackOwner = owners.Count > 0 ? owners[0] : null;
-                    if (fallbackOwner is not null && fallbackOwner.UserId != membership.UserId)
-                        await reportRepo.ReassignOwnerAsync(membership.UserId, fallbackOwner.UserId, ct);
-
-                    var user = await userRepo.GetByIdAsync(membership.UserId, ct);
-                    await userRepo.DeleteAsync(membership.UserId, ct);
-                    if (user is not null)
-                        auditLogger.UserDeleted(id, membership.UserId, user.Email, currentUser.UserId);
-                }
-            }
-
-            var orgName = org.Name;
-            await orgRepo.DeleteAsync(id, ct);
-
-            auditLogger.OrganisationDeleted(id, orgName, currentUser.UserId);
-            return Results.NoContent();
-        })
-        .WithName("DeletePlatformOrganisation")
-        .WithSummary("Platform admin: delete an organisation and all its data");
-
-        // GET /api/admin/platform/runs
-        // Returns a paginated, optionally filtered and sorted list of snapshot runs across all organisations.
-        group.MapGet("/runs", async (
-            ISnapshotRunRepository runRepository,
-            IOrganisationRepository orgRepo,
-            CancellationToken ct,
-            int skip = 0,
-            int take = 50,
-            string? search = null,
-            string sort = "startedAt",
-            bool asc = false) =>
-        {
-            skip = Math.Max(0, skip);
-            take = Math.Clamp(take, 1, 200);
-
-            // Load all organisations once (small set); used for name resolution and org-name search.
-            var orgs    = await orgRepo.GetAllAsync(ct);
-            var orgMap  = orgs.ToDictionary(o => o.Id, o => o.Name);
-
-            // Pre-resolve org IDs whose name matches the search term so the repo can OR-filter them.
-            Guid[]? orgIdFilter = null;
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                orgIdFilter = orgs
-                    .Where(o => o.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
-                    .Select(o => o.Id)
-                    .ToArray();
-            }
-
-            var (items, total) = await runRepository.GetAllPagedAsync(
-                skip, take, search, orgIdFilter, sort, asc, ct);
-
-            // Apply in-memory sorts for columns not on the runs table or not easily SQL-translated.
-            IEnumerable<Core.Models.SnapshotRun> ordered = items;
-            if (sort == "organisationName")
-            {
-                ordered = asc
-                    ? items.OrderBy(r => r.OrganisationId.HasValue && orgMap.TryGetValue(r.OrganisationId.Value, out var n) ? n : "")
-                    : items.OrderByDescending(r => r.OrganisationId.HasValue && orgMap.TryGetValue(r.OrganisationId.Value, out var n) ? n : "");
-            }
-            else if (sort == "duration")
-            {
-                static double DurationSeconds(Core.Models.SnapshotRun r) =>
-                    (r.CompletedAt ?? DateTime.UtcNow).Subtract(r.StartedAt).TotalSeconds;
-
-                ordered = asc
-                    ? items.OrderBy(DurationSeconds)
-                    : items.OrderByDescending(DurationSeconds);
-            }
-
-            var projected = ordered.Select(r => new
-            {
-                r.Id,
-                r.StartedAt,
-                r.CompletedAt,
-                Status           = r.Status.ToString(),
-                TriggerSource    = r.TriggerSource.ToString(),
-                RunType          = r.RunType.ToString(),
-                r.ResourcesCollected,
-                r.CostRowsCollected,
-                r.UtilisationRowsCollected,
-                r.ErrorMessage,
-                OrganisationId   = r.OrganisationId,
-                OrganisationName = r.OrganisationId.HasValue && orgMap.TryGetValue(r.OrganisationId.Value, out var orgName) ? orgName : null,
-                TenancyId        = r.TenancyId,
-                TenancyName      = r.Tenancy?.Name,
-                Subscriptions    = r.Subscriptions.Select(s => new
-                {
-                    s.SubscriptionId,
-                    s.SubscriptionName,
-                    s.ResourcesCollected,
-                    s.CostRowsCollected,
-                    s.UtilisationRowsCollected,
-                    s.CompletedAt,
-                    s.ErrorMessage,
-                }).ToList(),
-            }).ToList();
-
-            return Results.Ok(new { skip, take, total, items = projected });
-        })
-        .WithName("GetPlatformRuns")
-        .WithSummary("Platform admin: list paginated snapshot runs across all organisations");
-
-        // POST /api/admin/platform/schedules/rebalance
-        // Redistributes snapshot schedule offsets evenly across each interval group,
-        // based purely on organisation count within that group.
-        group.MapPost("/schedules/rebalance", async (
-            IOrganisationRepository orgRepo,
-            IConfiguration configuration,
-            CancellationToken ct) =>
-        {
-            var granularityMins = int.TryParse(
-                configuration["Cirrova:SnapshotSchedule:SlotGranularityMinutes"], out var gm) ? gm : 1;
-
-            var orgs = await orgRepo.GetAllAsync(ct);
-            if (orgs.Count == 0)
-                return Results.Ok(Array.Empty<object>());
-
-            // Group by interval, then assign evenly-spaced offsets within each group.
-            var groups = orgs
-                .GroupBy(o => o.ScheduleIntervalHours > 0 ? o.ScheduleIntervalHours : 6)
-                .ToList();
-
-            var results = new List<object>();
-
-            foreach (var grp in groups)
-            {
-                var intervalMinutes = grp.Key * 60;
-                var members = grp.OrderBy(o => o.Id).ToList();
-                var count = members.Count;
-
-                for (var i = 0; i < count; i++)
-                {
-                    var rawOffset = (int)Math.Round((double)i * intervalMinutes / count);
-                    // Round to the nearest slot granularity
-                    var offset = (rawOffset / Math.Max(1, granularityMins)) * Math.Max(1, granularityMins);
-
-                    var org = members[i];
-                    org.ScheduleOffsetMinutes = offset;
-                    await orgRepo.UpdateAsync(org, ct);
-
-                    results.Add(new
-                    {
-                        org.Id,
-                        org.Name,
-                        org.ScheduleIntervalHours,
-                        org.ScheduleOffsetMinutes,
-                    });
-                }
-            }
-
-            return Results.Ok(results);
-        })
-        .WithName("RebalanceSnapshotSchedules")
-        .WithSummary("Platform admin: rebalance snapshot schedule offsets across organisations");
+            .RequireAuthorization(AuthExtensions.OrgOwnerPolicy);
 
         // GET /api/admin/platform/email
         // Returns the platform-level email sender configuration.
@@ -316,7 +40,7 @@ public static class PlatformEndpoints
             });
         })
         .WithName("GetPlatformEmailSettings")
-        .WithSummary("Platform admin: get platform-level email sender settings");
+        .WithSummary("Admin: get platform-level email sender settings");
 
         // PATCH /api/admin/platform/email
         // Updates the platform-level email sender settings.
@@ -346,10 +70,10 @@ public static class PlatformEndpoints
             });
         })
         .WithName("UpdatePlatformEmailSettings")
-        .WithSummary("Platform admin: update platform-level email sender settings");
+        .WithSummary("Admin: update platform-level email sender settings");
 
         // POST /api/admin/platform/email/test
-        // Sends a test email to the requesting platform admin.
+        // Sends a test email to the requesting administrator.
         group.MapPost("/email/test", async (
             IPlatformSettingsRepository platformSettingsRepo,
             ICurrentUser currentUser,
@@ -392,11 +116,12 @@ public static class PlatformEndpoints
             return Results.NoContent();
         })
         .WithName("SendPlatformTestEmail")
-        .WithSummary("Platform admin: send a test email to verify platform email settings");
+        .WithSummary("Admin: send a test email to verify platform email settings");
 
         // GET /api/admin/platform/logs
-        // Returns log entries across all organisations. Supports filtering by org, level, event type,
-        // search text, and a platform-only flag (logs with no associated organisation).
+        // Returns audit and system log entries. Supports filtering by level, event type, search
+        // text, and a system-only flag (entries written by background services, with no
+        // associated organisation).
         group.MapGet("/logs", async (
             ICslQueryProvider queryClient,
             AdxOptions adxOptions,
@@ -477,7 +202,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("GetPlatformLogs")
-        .WithSummary("Platform admin: query log entries across all organisations");
+        .WithSummary("Admin: query audit and system log entries");
 
         // GET /api/admin/platform/infrastructure
         group.MapGet("/infrastructure", async (
@@ -538,7 +263,7 @@ public static class PlatformEndpoints
             });
         })
         .WithName("GetInfrastructure")
-        .WithSummary("Platform admin: get non-secret infrastructure connection details");
+        .WithSummary("Admin: get non-secret infrastructure connection details");
 
         // POST /api/admin/platform/infrastructure/test/sql
         group.MapPost("/infrastructure/test/sql", async (
@@ -558,7 +283,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("TestSqlConnection")
-        .WithSummary("Platform admin: test connectivity to the SQL database");
+        .WithSummary("Admin: test connectivity to the SQL database");
 
         // POST /api/admin/platform/infrastructure/test/adx
         group.MapPost("/infrastructure/test/adx", async (
@@ -578,7 +303,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("TestAdxConnection")
-        .WithSummary("Platform admin: test connectivity to Azure Data Explorer");
+        .WithSummary("Admin: test connectivity to Azure Data Explorer");
 
         // POST /api/admin/platform/infrastructure/test/storage
         group.MapPost("/infrastructure/test/storage", async (
@@ -600,7 +325,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("TestStorageConnection")
-        .WithSummary("Platform admin: test connectivity to Azure Blob Storage");
+        .WithSummary("Admin: test connectivity to Azure Blob Storage");
 
         // POST /api/admin/platform/infrastructure/test/keyvault
         group.MapPost("/infrastructure/test/keyvault", async (
@@ -628,7 +353,7 @@ public static class PlatformEndpoints
             }
         })
         .WithName("TestKeyVaultConnection")
-        .WithSummary("Platform admin: test connectivity to Azure Key Vault");
+        .WithSummary("Admin: test connectivity to Azure Key Vault");
 
         // POST /api/admin/platform/anomalies/detect
         // Manually triggers anomaly detection for a specific tenancy.
@@ -651,16 +376,10 @@ public static class PlatformEndpoints
             return Results.Ok(new { subscriptionCount = subscriptionIds.Count });
         })
         .WithName("TriggerAnomalyDetection")
-        .WithSummary("Platform admin: manually trigger anomaly detection for a tenancy");
+        .WithSummary("Admin: manually trigger anomaly detection for a tenancy");
 
         return app;
     }
-}
-
-/// <summary>Request body for PATCH /api/admin/platform/organisations/{id}.</summary>
-file sealed class RenameOrganisationRequest
-{
-    public string? Name { get; init; }
 }
 
 /// <summary>Request body for PATCH /api/admin/platform/email.</summary>

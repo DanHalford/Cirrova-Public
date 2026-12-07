@@ -26,9 +26,16 @@
                 <div class="card mb-4">
                     <div class="card-header fw-semibold">Details</div>
                     <div class="card-body">
-                        <div class="mb-2 d-flex gap-2 align-items-baseline">
-                            <span class="text-muted" style="min-width:80px;font-size:0.875rem;">Name</span>
-                            <span id="org-name" class="fw-medium"></span>
+                        <div id="org-name-error" class="alert alert-danger d-none"></div>
+                        <div class="mb-3">
+                            <label class="form-label" for="org-name">Name</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" class="form-control" id="org-name" maxlength="200" />
+                                <button class="btn btn-primary btn-sm text-nowrap" id="save-name-btn">
+                                    <span id="save-name-spinner" class="spinner-border spinner-border-sm me-1 d-none"></span>
+                                    Save
+                                </button>
+                            </div>
                         </div>
                         <div class="d-flex gap-2 align-items-baseline">
                             <span class="text-muted" style="min-width:80px;font-size:0.875rem;">Created</span>
@@ -48,7 +55,7 @@
                                 <img id="logo-img" src="" alt="Organisation logo" style="width:100px;height:100px;object-fit:contain;display:none;" />
                             </div>
                             <div>
-                                <div class="mb-2" style="font-size:0.875rem;">Upload a logo to show on the organisation selector. PNG, JPEG, GIF, WebP, or SVG &mdash; max 512 KB.</div>
+                                <div class="mb-2" style="font-size:0.875rem;">Upload a logo to show in the sidebar. PNG, JPEG, GIF, WebP, or SVG &mdash; max 512 KB.</div>
                                 <div class="d-flex gap-2 flex-wrap">
                                     <label class="btn btn-sm btn-outline-secondary mb-0" style="cursor:pointer;">
                                         <input type="file" id="logo-file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" class="d-none" />
@@ -124,7 +131,7 @@ document.addEventListener('DOMContentLoaded', async function () {
             return;
         }
 
-        document.getElementById('org-name').textContent    = orgData.name;
+        document.getElementById('org-name').value          = orgData.name;
         document.getElementById('org-created').textContent = formatDate(orgData.createdAt);
 
         // Logo
@@ -211,6 +218,43 @@ document.addEventListener('DOMContentLoaded', async function () {
                 clearLogoImage();
             } else {
                 errorEl.textContent = 'Failed to remove logo.';
+                errorEl.classList.remove('d-none');
+            }
+        } catch {
+            errorEl.textContent = 'Could not connect to the server.';
+            errorEl.classList.remove('d-none');
+        } finally {
+            btn.disabled = false;
+            spinner.classList.add('d-none');
+        }
+    });
+
+    document.getElementById('save-name-btn').addEventListener('click', async function () {
+        const btn     = this;
+        const spinner = document.getElementById('save-name-spinner');
+        const errorEl = document.getElementById('org-name-error');
+        const name    = document.getElementById('org-name').value.trim();
+        errorEl.classList.add('d-none');
+        if (!name) {
+            errorEl.textContent = 'Name is required.';
+            errorEl.classList.remove('d-none');
+            return;
+        }
+        btn.disabled = true;
+        spinner.classList.remove('d-none');
+        try {
+            const r = await apiPatch(`/api/organisations/${org.id}`, { name });
+            if (r.ok) {
+                const updated = await r.json();
+                const storedOrg = getCurrentOrg();
+                if (storedOrg) {
+                    storedOrg.name = updated.name;
+                    localStorage.setItem('cirrova_org', JSON.stringify(storedOrg));
+                }
+                showToast('Organisation renamed', 'success');
+            } else {
+                const resp = await r.json().catch(() => ({}));
+                errorEl.textContent = resp.error || 'Failed to rename organisation.';
                 errorEl.classList.remove('d-none');
             }
         } catch {

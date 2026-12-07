@@ -175,7 +175,7 @@ Query params for list:
 **Implementation notes:**
 - All user endpoints are org-scoped. A key holder cannot see or modify users outside their org.
 - POST invite should mirror the existing invite flow; returns `202 Accepted` if the invite is queued.
-- Requires org owner or platform admin; regular members should receive `403`.
+- Requires org owner; regular members should receive `403`.
 
 ---
 

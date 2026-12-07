@@ -7,7 +7,7 @@ namespace Cirrova.Core.Models.Tagging;
 /// </summary>
 /// <remarks>
 /// Rows are seeded from Microsoft's published "Tag support for Azure resources" list
-/// (<see cref="SourceMicrosoft"/>). A platform admin can override an entry
+/// (<see cref="SourceMicrosoft"/>). The organisation owner can override an entry
 /// (<see cref="SourceAdmin"/>); the seeder never overwrites an admin override.
 /// </remarks>
 public class ResourceTypeTagSupport

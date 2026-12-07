@@ -53,6 +53,18 @@
             </a>
         </li>
         <li class="org-owner-only d-none">
+            <a class="org-subnav-link @(path.StartsWith("/org-settings/email") ? "active" : "")" href="/org-settings/email">
+                <i class="bi bi-envelope"></i>
+                <span>Email</span>
+            </a>
+        </li>
+        <li class="org-owner-only d-none">
+            <a class="org-subnav-link @(path.StartsWith("/org-settings/infrastructure") ? "active" : "")" href="/org-settings/infrastructure">
+                <i class="bi bi-hdd-network"></i>
+                <span>Infrastructure</span>
+            </a>
+        </li>
+        <li class="org-owner-only d-none">
             <a class="org-subnav-link @(path.StartsWith("/org-settings/logs") ? "active" : "")" href="/org-settings/logs">
                 <i class="bi bi-journal-text"></i>
                 <span>Activity log</span>

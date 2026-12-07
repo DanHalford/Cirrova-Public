@@ -13,30 +13,6 @@ public interface ISnapshotRunRepository
     Task<SnapshotRun?> GetByIdInternalAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<SnapshotRun>> GetRecentAsync(Guid organisationId, int count = 20, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Retrieves a paginated, optionally filtered and sorted page of runs across all organisations.
-    /// For platform admin use only. Includes the Tenancy navigation property.
-    /// </summary>
-    /// <param name="skip">Number of rows to skip.</param>
-    /// <param name="take">Number of rows to return.</param>
-    /// <param name="textSearch">
-    /// Optional free-text filter applied against Status, RunType, TriggerSource and TenancyName.
-    /// </param>
-    /// <param name="orgIdFilter">
-    /// When non-null, restricts results to runs belonging to any of the listed organisation IDs.
-    /// Combine with <paramref name="textSearch"/> using OR so that an org-name match also shows
-    /// runs whose other fields don't match the search term.
-    /// </param>
-    /// <param name="sortCol">Column to sort by (startedAt, status, runType, triggerSource, tenancyName).</param>
-    /// <param name="sortAsc">True for ascending, false for descending.</param>
-    Task<(IReadOnlyList<SnapshotRun> Items, int Total)> GetAllPagedAsync(
-        int skip,
-        int take,
-        string? textSearch,
-        Guid[]? orgIdFilter,
-        string sortCol,
-        bool sortAsc,
-        CancellationToken cancellationToken = default);
     Task UpdateAsync(SnapshotRun run, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -66,13 +42,6 @@ public interface ISnapshotRunRepository
     /// Returns the number of runs deleted.
     /// </summary>
     Task<int> PurgeCompletedOlderThanAsync(Guid organisationId, DateTime cutoff, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Permanently deletes all snapshot runs for the given organisation regardless of status.
-    /// Called as part of organisation deletion after all tenancy data has been removed.
-    /// Returns the number of runs deleted.
-    /// </summary>
-    Task<int> DeleteAllForOrganisationAsync(Guid organisationId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Finds all runs still in <see cref="RunStatus.Running"/> or <see cref="RunStatus.Processing"/>

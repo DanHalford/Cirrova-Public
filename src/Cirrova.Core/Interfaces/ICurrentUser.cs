@@ -6,5 +6,4 @@ public interface ICurrentUser
     Guid UserId { get; }
     Guid OrganisationId { get; }
     bool IsOrgOwner { get; }
-    bool IsPlatformAdmin { get; }
 }

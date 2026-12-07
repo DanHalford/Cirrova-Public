@@ -166,11 +166,6 @@
         document.getElementById('email').focus();
     }
 
-    function goToOrgChooser(data) {
-        sessionStorage.setItem('cirrova_org_pending', JSON.stringify(data));
-        window.location.href = '/choose-org';
-    }
-
     // Already logged in? Go home.
     if (isAuthenticated()) window.location.href = '/';
 
@@ -268,8 +263,6 @@
                     pendingMfaToken = data.mfaToken;
                     showStep('step-mfa');
                     document.getElementById('mfa-code').focus();
-                } else if (status === 'org_selection_required') {
-                    goToOrgChooser(data);
                 } else if (status === 'passkey_required') {
                     document.getElementById('password').value = '';
                     showError('Your organisation requires two-factor sign-in. Sign in with your passkey instead.');
@@ -331,12 +324,8 @@
 
             if (r.ok) {
                 const data = await r.json();
-                if ((data.status || 'ok') === 'org_selection_required') {
-                    goToOrgChooser(data);
-                } else {
-                    setAuth(data);
-                    window.location.href = '/';
-                }
+                setAuth(data);
+                window.location.href = '/';
             } else {
                 const body = await r.json().catch(() => ({}));
                 showError(body.error || 'Invalid code. Please try again.');
@@ -396,10 +385,6 @@
 
     function handlePasskeyResult(data) {
         const status = data.status || 'ok';
-        if (status === 'org_selection_required') {
-            goToOrgChooser(data);
-            return;
-        }
         setAuth(data);
         window.location.href = status === 'mfa_setup_required'
             ? '/settings/account/security?setupMfa=1'

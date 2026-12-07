@@ -17,7 +17,7 @@
         <div class="page-header d-flex align-items-center justify-content-between">
             <div>
                 <h1>Activity log</h1>
-                <div class="text-muted">Search and filter audit events for your organisation</div>
+                <div class="text-muted">Search and filter audit and system events</div>
             </div>
         </div>
 
@@ -53,6 +53,7 @@
                             </optgroup>
                             <optgroup label="Organisation">
                                 <option value="OrganisationCreated">Organisation created</option>
+                                <option value="OrganisationRenamed">Organisation renamed</option>
                                 <option value="OrganisationSsoConfigChanged">SSO config changed</option>
                                 <option value="OrganisationLogoChanged">Logo changed</option>
                                 <option value="OrganisationMfaEnforcementChanged">MFA enforcement changed</option>
@@ -102,11 +103,17 @@
                     </div>
                 </div>
                 <div class="row g-2 align-items-end">
-                    <div class="col">
+                    <div class="col-md-4">
                         <label class="form-label form-label-sm mb-1">Search</label>
                         <input type="text" id="search-input" class="form-control form-control-sm" placeholder="Search messages…" />
                     </div>
-                    <div class="col-auto">
+                    <div class="col-md-auto d-flex align-items-center pt-3">
+                        <div class="form-check form-check-sm mb-0">
+                            <input class="form-check-input" type="checkbox" id="platform-only-check" />
+                            <label class="form-check-label small" for="platform-only-check">System events only</label>
+                        </div>
+                    </div>
+                    <div class="col-auto ms-auto">
                         <button class="btn btn-primary btn-sm" id="search-btn">
                             <i class="bi bi-search me-1"></i>Search
                         </button>
@@ -124,11 +131,12 @@
                             <th data-col="level" style="width:90px;cursor:pointer;user-select:none">Level <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
                             <th data-col="eventType" style="width:180px;cursor:pointer;user-select:none">Event <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
                             <th data-col="renderedMessage" style="cursor:pointer;user-select:none">Message <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
+                            <th data-col="organisationId" style="width:110px;cursor:pointer;user-select:none">Source <i class="sort-icon bi bi-arrow-down-up text-muted opacity-50"></i></th>
                             <th style="width:40px"></th>
                         </tr>
                     </thead>
                     <tbody id="logs-tbody">
-                        <tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
+                        <tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -156,24 +164,19 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', async function () {
-    const org = getCurrentOrg();
-    const user = getCurrentUser();
-    if (!org || !user) return;
+    if (!requireAuth()) return;
 
-    try {
-        const orgData = await apiGet(`/api/organisations/${org.id}`);
-        const me = orgData.members?.find(m => m.userId === user.id);
-        if (!me?.isOwner) {
-            document.getElementById('org-layout').classList.add('d-none');
-            document.getElementById('access-denied').classList.remove('d-none');
-            return;
-        }
-    } catch {
+    if (!getCurrentOrg()?.isOwner) {
         document.getElementById('access-denied').classList.remove('d-none');
         return;
     }
 
     document.getElementById('org-layout').classList.remove('d-none');
+
+    // Entries with an organisation came from user activity; the rest from background services.
+    const sourceBadge = row => row.organisationId
+        ? '<span class="badge bg-primary-subtle text-primary-emphasis" style="font-size:0.7rem">Organisation</span>'
+        : '<span class="badge bg-secondary-subtle text-secondary-emphasis" style="font-size:0.7rem">System</span>';
 
     // Default time window: last 24 hours
     const now = new Date();
@@ -211,27 +214,29 @@ document.addEventListener('DOMContentLoaded', async function () {
     async function loadLogs() {
         const tbody = document.getElementById('logs-tbody');
         const noResults = document.getElementById('no-results');
-        tbody.innerHTML = '<tr><td colspan="5" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="loading-state"><div class="spinner-border spinner-border-sm"></div></td></tr>';
         noResults.classList.add('d-none');
 
-        const from      = document.getElementById('from-date').value;
-        const to        = document.getElementById('to-date').value;
-        const level     = document.getElementById('level-filter').value;
-        const eventType = document.getElementById('event-type-filter').value;
-        const search    = document.getElementById('search-input').value.trim();
+        const from         = document.getElementById('from-date').value;
+        const to           = document.getElementById('to-date').value;
+        const level        = document.getElementById('level-filter').value;
+        const eventType    = document.getElementById('event-type-filter').value;
+        const search       = document.getElementById('search-input').value.trim();
+        const platformOnly = document.getElementById('platform-only-check').checked;
 
         const params = new URLSearchParams({ take: 200 });
-        if (from)      params.set('from',      new Date(from).toISOString());
-        if (to)        params.set('to',        new Date(to).toISOString());
-        if (level)     params.set('level',     level);
-        if (eventType) params.set('eventType', eventType);
-        if (search)    params.set('search',    search);
+        if (from)         params.set('from',         new Date(from).toISOString());
+        if (to)           params.set('to',           new Date(to).toISOString());
+        if (level)        params.set('level',        level);
+        if (eventType)    params.set('eventType',    eventType);
+        if (search)       params.set('search',       search);
+        if (platformOnly) params.set('platformOnly', 'true');
 
         try {
-            allRows = await apiGet(`/api/organisations/${org.id}/logs?${params}`) ?? [];
+            allRows = await apiGet(`/api/admin/platform/logs?${params}`) ?? [];
             renderRows();
         } catch (err) {
-            tbody.innerHTML = `<tr><td colspan="5" class="text-danger p-3">Failed to load logs: ${escHtml(err.message)}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="6" class="text-danger p-3">Failed to load logs: ${escHtml(err.message)}</td></tr>`;
         }
     }
 
@@ -269,6 +274,7 @@ document.addEventListener('DOMContentLoaded', async function () {
                 <td>${levelBadge(row.level)}</td>
                 <td><span class="text-muted" style="font-size:0.8rem">${escHtml(row.eventType ?? '')}</span></td>
                 <td style="font-size:0.85rem">${escHtml(row.renderedMessage ?? '')}</td>
+                <td style="font-size:0.8rem">${sourceBadge(row)}</td>
                 <td class="text-end">
                     <button class="btn btn-sm btn-link text-muted p-0" title="View details">
                         <i class="bi bi-three-dots-vertical"></i>
@@ -296,13 +302,14 @@ document.addEventListener('DOMContentLoaded', async function () {
         const body = document.getElementById('log-detail-body');
 
         const fields = [
-            ['Time',       formatDateTime(row.timestamp)],
-            ['Level',      levelBadge(row.level)],
-            ['Event type', escHtml(row.eventType ?? '—')],
-            ['Message',    `<span style="font-size:0.9rem">${escHtml(row.renderedMessage ?? '—')}</span>`],
-            ['User ID',    escHtml(row.userId    ?? '—')],
-            ['IP address', escHtml(row.ipAddress ?? '—')],
-            ['User agent', `<span style="font-size:0.8rem;word-break:break-all">${escHtml(row.userAgent ?? '—')}</span>`],
+            ['Time',           formatDateTime(row.timestamp)],
+            ['Level',          levelBadge(row.level)],
+            ['Event type',     escHtml(row.eventType ?? '—')],
+            ['Source',         sourceBadge(row)],
+            ['Message',        `<span style="font-size:0.9rem">${escHtml(row.renderedMessage ?? '—')}</span>`],
+            ['User ID',        escHtml(row.userId    ?? '—')],
+            ['IP address',     escHtml(row.ipAddress ?? '—')],
+            ['User agent',     `<span style="font-size:0.8rem;word-break:break-all">${escHtml(row.userAgent ?? '—')}</span>`],
         ];
 
         let html = '<dl class="row mb-0">';
@@ -354,7 +361,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     }
 
     function escHtml(str) {
-        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 });
 </script>

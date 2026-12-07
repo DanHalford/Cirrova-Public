@@ -40,7 +40,6 @@ internal static class ResponseMapper
         MfaEnabled = user.TotpEnabled,
         MustChangePassword = user.MustChangePassword,
         IsDisabled = user.IsDisabled,
-        IsPlatformAdmin = user.IsPlatformAdmin,
         TimeZoneId = user.TimeZoneId,
         WeeklyDigestEnabled = user.WeeklyDigestEnabled
     };

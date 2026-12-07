@@ -285,7 +285,7 @@ public static class PasskeyEndpoints
                 return Results.Unauthorized();
             }
 
-            var outcome = await signIn.CompleteAsync(user, SignInMethods.Passkey, body.OrganisationId, ct);
+            var outcome = await signIn.CompleteAsync(user, SignInMethods.Passkey, ct);
             return outcome.ToResult();
         })
         .WithName("PasskeyLogin")
@@ -352,4 +352,4 @@ public static class PasskeyEndpoints
 
 internal record CompletePasskeyRegistrationRequest(string State, string? Name, JsonElement Credential);
 internal record RenamePasskeyRequest(string? Name);
-internal record PasskeyLoginRequest(string State, JsonElement Credential, Guid? OrganisationId);
+internal record PasskeyLoginRequest(string State, JsonElement Credential);

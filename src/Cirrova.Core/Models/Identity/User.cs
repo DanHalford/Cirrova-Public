@@ -34,9 +34,6 @@ public class User
     /// <summary>When the pending invitation token expires.</summary>
     public DateTime? InvitationTokenExpiresAt { get; set; }
 
-    /// <summary>When true, the user is a platform administrator with the ability to create organisations.</summary>
-    public bool IsPlatformAdmin { get; set; }
-
     /// <summary>
     /// The user's home time zone, as an IANA identifier (e.g. <c>Europe/London</c>).
     /// Null means UTC. Used to decide when scheduled communications such as the weekly

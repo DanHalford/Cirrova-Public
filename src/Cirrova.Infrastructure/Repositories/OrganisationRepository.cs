@@ -30,9 +30,6 @@ public class OrganisationRepository(CirrovaDbContext dbContext) : IOrganisationR
     public async Task<bool> AnyExistsAsync(CancellationToken cancellationToken = default) =>
         await dbContext.Organisations.AnyAsync(cancellationToken);
 
-    public async Task<int> CountAsync(CancellationToken cancellationToken = default) =>
-        await dbContext.Organisations.CountAsync(cancellationToken);
-
     public async Task<Organisation> CreateAsync(Organisation organisation, CancellationToken cancellationToken = default)
     {
         dbContext.Organisations.Add(organisation);
@@ -45,11 +42,6 @@ public class OrganisationRepository(CirrovaDbContext dbContext) : IOrganisationR
         dbContext.Organisations.Update(organisation);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
-
-    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default) =>
-        await dbContext.Organisations
-            .Where(o => o.Id == id)
-            .ExecuteDeleteAsync(cancellationToken);
 
     public async Task<OrganisationMembership?> GetMembershipAsync(
         Guid userId,

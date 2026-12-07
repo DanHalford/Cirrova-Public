@@ -10,7 +10,6 @@ public sealed class UserResponse
     public bool MfaEnabled { get; init; }
     public bool MustChangePassword { get; init; }
     public bool IsDisabled { get; init; }
-    public bool IsPlatformAdmin { get; init; }
 
     /// <summary>IANA time zone id for the user's home time zone. Null means UTC.</summary>
     public string? TimeZoneId { get; init; }

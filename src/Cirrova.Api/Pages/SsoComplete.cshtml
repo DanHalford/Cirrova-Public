@@ -36,13 +36,8 @@
             try {
                 const data = JSON.parse(pending);
                 deleteCookie('.CirrovaAuthPending');
-                if ((data.status || 'ok') === 'org_selection_required') {
-                    sessionStorage.setItem('cirrova_org_pending', JSON.stringify(data));
-                    window.location.href = '/choose-org';
-                } else {
-                    setAuth(data);
-                    window.location.href = '/';
-                }
+                setAuth(data);
+                window.location.href = '/';
             } catch {
                 showError('An unexpected error occurred. Please try again.');
             }

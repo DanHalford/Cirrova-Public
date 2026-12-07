@@ -16,10 +16,6 @@ function setAuth(authResponse) {
     localStorage.setItem('cirrova_user', JSON.stringify(authResponse.user));
     localStorage.setItem('cirrova_org', JSON.stringify(authResponse.organisation));
     localStorage.setItem('cirrova_expires', authResponse.expiresAt);
-    // Store the org list if provided (populated during login for multi-org accounts).
-    if (authResponse.organisations) {
-        localStorage.setItem('cirrova_orgs', JSON.stringify(authResponse.organisations));
-    }
 }
 
 function clearAuth() {
@@ -27,7 +23,6 @@ function clearAuth() {
     localStorage.removeItem('cirrova_user');
     localStorage.removeItem('cirrova_org');
     localStorage.removeItem('cirrova_expires');
-    localStorage.removeItem('cirrova_orgs');
 }
 
 function isAuthenticated() {
@@ -57,27 +52,6 @@ function getCurrentUser() {
 function getCurrentOrg() {
     const raw = localStorage.getItem('cirrova_org');
     return raw ? JSON.parse(raw) : null;
-}
-
-function getOrgList() {
-    const raw = localStorage.getItem('cirrova_orgs');
-    return raw ? JSON.parse(raw) : null;
-}
-
-async function switchOrg(orgId) {
-    const r = await apiFetch('/api/auth/switch-org', {
-        method: 'POST',
-        body: JSON.stringify({ organisationId: orgId })
-    });
-    if (!r.ok) throw new Error('Failed to switch organisation');
-    const data = await r.json();
-    // Preserve the org list across the switch so the switcher still works after reload.
-    const existingOrgs = getOrgList();
-    setAuth(data);
-    if (existingOrgs && !data.organisations) {
-        localStorage.setItem('cirrova_orgs', JSON.stringify(existingOrgs));
-    }
-    window.location.reload();
 }
 
 function logout() {

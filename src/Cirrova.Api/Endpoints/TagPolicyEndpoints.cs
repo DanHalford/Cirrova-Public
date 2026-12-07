@@ -1,3 +1,4 @@
+using Cirrova.Api.Extensions;
 using Cirrova.Core.Interfaces;
 using Cirrova.Core.Models.Tagging;
 
@@ -70,11 +71,11 @@ public static class TagPolicyEndpoints
         .WithSummary("Mandatory tag compliance across the tenancies the caller can access.");
 
         // -----------------------------------------------------------------------
-        // Platform admin: resource-type tag support reference list
+        // Admin (org owner): resource-type tag support reference list
         // -----------------------------------------------------------------------
         var admin = app.MapGroup("/api/admin/platform/tag-support")
             .WithTags("Admin")
-            .RequireAuthorization("PlatformAdmin");
+            .RequireAuthorization(AuthExtensions.OrgOwnerPolicy);
 
         // GET /api/admin/platform/tag-support?search=&supportsTags=
         admin.MapGet("/", async (
@@ -90,7 +91,7 @@ public static class TagPolicyEndpoints
             }));
         })
         .WithName("ListTagSupport")
-        .WithSummary("Platform admin: list the resource-type tag support reference list (first 1000 matches).");
+        .WithSummary("Admin: list the resource-type tag support reference list (first 1000 matches).");
 
         // PUT /api/admin/platform/tag-support/{**armResourceType}
         admin.MapPut("/{**armResourceType}", async (
@@ -106,7 +107,7 @@ public static class TagPolicyEndpoints
             return Results.Ok(new { row.ArmResourceType, row.SupportsTags, row.Source, row.Notes, row.UpdatedAt });
         })
         .WithName("SetTagSupportOverride")
-        .WithSummary("Platform admin: override whether a resource type supports tags.");
+        .WithSummary("Admin: override whether a resource type supports tags.");
 
         // DELETE /api/admin/platform/tag-support/{**armResourceType}
         admin.MapDelete("/{**armResourceType}", async (
@@ -115,7 +116,7 @@ public static class TagPolicyEndpoints
             CancellationToken ct) =>
             await repo.ClearOverrideAsync(armResourceType, ct) ? Results.NoContent() : Results.NotFound())
         .WithName("ClearTagSupportOverride")
-        .WithSummary("Platform admin: remove an override, reverting to the Microsoft list.");
+        .WithSummary("Admin: remove an override, reverting to the Microsoft list.");
 
         return app;
     }

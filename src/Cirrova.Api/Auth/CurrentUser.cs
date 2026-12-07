@@ -19,8 +19,4 @@ public class CurrentUser(IHttpContextAccessor httpContextAccessor) : ICurrentUse
     public bool IsOrgOwner =>
         string.Equals(
             Principal?.FindFirstValue("org_owner"), "true", StringComparison.OrdinalIgnoreCase);
-
-    public bool IsPlatformAdmin =>
-        string.Equals(
-            Principal?.FindFirstValue("platform_admin"), "true", StringComparison.OrdinalIgnoreCase);
 }

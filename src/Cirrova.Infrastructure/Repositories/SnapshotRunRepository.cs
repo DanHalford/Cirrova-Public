@@ -42,71 +42,6 @@ public class SnapshotRunRepository(CirrovaDbContext dbContext) : ISnapshotRunRep
     }
 
     /// <inheritdoc />
-    public async Task<(IReadOnlyList<SnapshotRun> Items, int Total)> GetAllPagedAsync(
-        int skip,
-        int take,
-        string? textSearch,
-        Guid[]? orgIdFilter,
-        string sortCol,
-        bool sortAsc,
-        CancellationToken cancellationToken = default)
-    {
-        skip = Math.Max(0, skip);
-        take = Math.Clamp(take, 1, 200);
-
-        var query = dbContext.SnapshotRuns
-            .Include(r => r.Tenancy)
-            .Include(r => r.Subscriptions)
-            .AsQueryable();
-
-        // Apply filter: text search OR org ID match are ORed so either reason shows the run.
-        // Enum columns (Status, RunType, TriggerSource) are stored as strings via HasConversion<string>();
-        // EF.Property<string> accesses the raw stored value and translates to SQL LIKE.
-        if (!string.IsNullOrWhiteSpace(textSearch) || orgIdFilter is { Length: > 0 })
-        {
-            var search = textSearch?.Trim() ?? string.Empty;
-            var hasText = !string.IsNullOrEmpty(search);
-            var hasOrgFilter = orgIdFilter is { Length: > 0 };
-
-            query = query.Where(r =>
-                (hasText && (
-                    EF.Property<string>(r, "Status").Contains(search) ||
-                    EF.Property<string>(r, "RunType").Contains(search) ||
-                    EF.Property<string>(r, "TriggerSource").Contains(search) ||
-                    (r.TenancyId != null && r.Tenancy!.Name.Contains(search))
-                )) ||
-                (hasOrgFilter && r.OrganisationId != null && orgIdFilter!.Contains(r.OrganisationId.Value))
-            );
-        }
-
-        var total = await query.CountAsync(cancellationToken);
-
-        // Sort by columns that live on the run row.
-        // "duration" and "organisationName" are applied in-memory by the caller after this query
-        // returns the page (sorting 50 items in memory is negligible; total count is unaffected).
-        query = (sortCol, sortAsc) switch
-        {
-            ("status",        true)  => query.OrderBy(r => r.Status).ThenByDescending(r => r.StartedAt),
-            ("status",        false) => query.OrderByDescending(r => r.Status).ThenByDescending(r => r.StartedAt),
-            ("runType",       true)  => query.OrderBy(r => r.RunType).ThenByDescending(r => r.StartedAt),
-            ("runType",       false) => query.OrderByDescending(r => r.RunType).ThenByDescending(r => r.StartedAt),
-            ("triggerSource", true)  => query.OrderBy(r => r.TriggerSource).ThenByDescending(r => r.StartedAt),
-            ("triggerSource", false) => query.OrderByDescending(r => r.TriggerSource).ThenByDescending(r => r.StartedAt),
-            ("tenancyName",   true)  => query.OrderBy(r => r.Tenancy == null ? "" : r.Tenancy.Name).ThenByDescending(r => r.StartedAt),
-            ("tenancyName",   false) => query.OrderByDescending(r => r.Tenancy == null ? "" : r.Tenancy.Name).ThenByDescending(r => r.StartedAt),
-            (_,               true)  => query.OrderBy(r => r.StartedAt),
-            (_,               false) => query.OrderByDescending(r => r.StartedAt),
-        };
-
-        var items = await query
-            .Skip(skip)
-            .Take(take)
-            .ToListAsync(cancellationToken);
-
-        return (items, total);
-    }
-
-    /// <inheritdoc />
     public async Task<SnapshotRun?> GetByIdInternalAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await dbContext.SnapshotRuns
@@ -174,15 +109,6 @@ public class SnapshotRunRepository(CirrovaDbContext dbContext) : ISnapshotRunRep
             .Where(r => r.OrganisationId == organisationId
                      && r.StartedAt < cutoff
                      && (r.Status == RunStatus.Completed || r.Status == RunStatus.Failed))
-            .ExecuteDeleteAsync(cancellationToken);
-    }
-
-    /// <inheritdoc />
-    public async Task<int> DeleteAllForOrganisationAsync(
-        Guid organisationId, CancellationToken cancellationToken = default)
-    {
-        return await dbContext.SnapshotRuns
-            .Where(r => r.OrganisationId == organisationId)
             .ExecuteDeleteAsync(cancellationToken);
     }
 
