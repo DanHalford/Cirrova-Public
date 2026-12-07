@@ -26,7 +26,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<UserPasskey> UserPasskeys => Set<UserPasskey>();
     public DbSet<UserFavourite> UserFavourites => Set<UserFavourite>();
-    public DbSet<OrganisationSsoConfig> OrganisationSsoConfigs => Set<OrganisationSsoConfig>();
 
     // -------------------------------------------------------------------------
     // Tenancy / credential / subscription sets
@@ -175,7 +174,6 @@ public class CirrovaDbContext(DbContextOptions<CirrovaDbContext> options) : DbCo
         modelBuilder.ApplyConfiguration(new TenancyMembershipConfiguration());
         modelBuilder.ApplyConfiguration(new ApiKeyConfiguration());
         modelBuilder.ApplyConfiguration(new UserPasskeyConfiguration());
-        modelBuilder.ApplyConfiguration(new OrganisationSsoConfigConfiguration());
         modelBuilder.ApplyConfiguration(new AzureTenancyConfiguration());
         modelBuilder.ApplyConfiguration(new TenancyCredentialConfiguration());
         modelBuilder.ApplyConfiguration(new AzureSubscriptionConfiguration());

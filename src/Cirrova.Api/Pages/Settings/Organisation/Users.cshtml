@@ -1,4 +1,5 @@
 @page "/org-settings/users"
+@inject Cirrova.Api.Auth.OidcConfiguration Oidc
 @{
     ViewData["Title"] = "Organisation — Users";
 }
@@ -109,13 +110,16 @@
                     <label class="form-label">Display name <span class="text-danger">*</span></label>
                     <input type="text" class="form-control" id="u-display-name" autocomplete="off" />
                 </div>
+                @if (Oidc.IsEnabled)
+                {
                 <div class="mb-3">
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="u-sso-only" />
                         <label class="form-check-label" for="u-sso-only">SSO-only account (no password)</label>
                     </div>
-                    <div class="form-text">When checked, the user can only log in via SSO.</div>
+                    <div class="form-text">When checked, the user can only sign in with @Oidc.DisplayName.</div>
                 </div>
+                }
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -329,7 +333,8 @@ document.addEventListener('DOMContentLoaded', async function () {
     document.getElementById('add-user-btn').addEventListener('click', () => {
         document.getElementById('add-user-error').classList.add('d-none');
         ['u-email', 'u-display-name'].forEach(id => document.getElementById(id).value = '');
-        document.getElementById('u-sso-only').checked = false;
+        const ssoOnlyBox = document.getElementById('u-sso-only');
+        if (ssoOnlyBox) ssoOnlyBox.checked = false;
         addModal.show();
     });
 
@@ -341,7 +346,7 @@ document.addEventListener('DOMContentLoaded', async function () {
         spinner.classList.remove('d-none');
         errorEl.classList.add('d-none');
 
-        const ssoOnly = document.getElementById('u-sso-only').checked;
+        const ssoOnly = document.getElementById('u-sso-only')?.checked ?? false;
         const email   = document.getElementById('u-email').value.trim();
         const name    = document.getElementById('u-display-name').value.trim();
 

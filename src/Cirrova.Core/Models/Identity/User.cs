@@ -6,7 +6,13 @@ public class User
     public string Email { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? PasswordHash { get; set; }
-    public string? EntraObjectId { get; set; }
+
+    /// <summary>Issuer (<c>iss</c>) of the OpenID Connect provider this account is linked to, set on first SSO sign-in.</summary>
+    public string? ExternalIssuer { get; set; }
+
+    /// <summary>Subject (<c>sub</c>) of the linked provider identity; unique together with <see cref="ExternalIssuer"/>.</summary>
+    public string? ExternalSubject { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime? LastLoginAt { get; set; }
 

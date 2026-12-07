@@ -42,6 +42,8 @@ dotnet test Cirrova.slnx
 
 For local development, copy `src/Cirrova.Api/appsettings.Development.example.json` to `src/Cirrova.Api/appsettings.Development.json` and fill in your own values. That file is git-ignored; never commit secrets.
 
+To set up single sign-on, see [docs/SingleSignOn.md](docs/SingleSignOn.md).
+
 ## Repository layout
 
 | Path | Contents |

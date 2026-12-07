@@ -16,10 +16,11 @@
 <script>
     (function () {
         const errorMessages = {
-            sso_failed: 'Sign-in with Microsoft failed. Please try again.',
-            sso_missing_claims: 'Your Microsoft account did not provide the required information.',
-            sso_no_account: 'Your Microsoft account is not associated with a Cirrova account. Ask your organisation owner to invite you first.',
-            sso_no_org: 'Your account is not a member of any organisation.'
+            sso_failed: 'Single sign-on failed. Please try again.',
+            sso_missing_claims: 'Your identity provider did not send the required information (subject and email).',
+            sso_email_unverified: 'Your identity provider has not verified your email address, so it cannot be linked to a Cirrova account.',
+            sso_no_account: 'No Cirrova account matches your sign-in. Ask your organisation owner to invite you first.',
+            sso_no_org: 'Your account is not a member of the organisation.'
         };
 
         function getCookie(name) {

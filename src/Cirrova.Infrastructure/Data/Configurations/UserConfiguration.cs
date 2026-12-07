@@ -28,12 +28,15 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PasswordHash)
                .HasMaxLength(100);
 
-        builder.Property(u => u.EntraObjectId)
-               .HasMaxLength(36);
+        builder.Property(u => u.ExternalIssuer)
+               .HasMaxLength(500);
 
-        builder.HasIndex(u => u.EntraObjectId)
+        builder.Property(u => u.ExternalSubject)
+               .HasMaxLength(255);
+
+        builder.HasIndex(u => new { u.ExternalIssuer, u.ExternalSubject })
                .IsUnique()
-               .HasFilter("[EntraObjectId] IS NOT NULL");
+               .HasFilter("[ExternalSubject] IS NOT NULL");
 
         builder.Property(u => u.CreatedAt)
                .HasColumnType("datetime2");

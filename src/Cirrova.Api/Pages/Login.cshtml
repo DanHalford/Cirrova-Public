@@ -1,5 +1,6 @@
 @page "/login"
 @inject Cirrova.Api.Auth.PasskeyConfiguration PasskeyConfig
+@inject Cirrova.Api.Auth.OidcConfiguration Oidc
 @{
     Layout = "_LoginLayout";
     ViewData["Title"] = "Sign in";
@@ -12,18 +13,14 @@
 
     <!-- Step 1: email -->
     <div id="step-email">
-        <a href="/api/auth/sso/entra/login" class="auth-tile">
-            <span class="auth-tile-icon">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
-                    <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
-                    <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
-                    <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
-                    <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
-                </svg>
-            </span>
-            <span class="auth-tile-label">Microsoft</span>
-            <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
-        </a>
+        @if (Oidc.IsEnabled)
+        {
+            <a href="/api/auth/sso/login" class="auth-tile">
+                <span class="auth-tile-icon"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i></span>
+                <span class="auth-tile-label">@Oidc.DisplayName</span>
+                <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
+            </a>
+        }
         <div class="passkey-section d-none">
             <button type="button" class="auth-tile passkey-btn">
                 <span class="auth-tile-icon"><i class="bi bi-person-badge" aria-hidden="true"></i></span>
@@ -32,7 +29,7 @@
             </button>
         </div>
 
-        <div class="auth-divider">or</div>
+        <div class="auth-divider@(Oidc.IsEnabled || PasskeyConfig.IsEnabled ? "" : " d-none")">or</div>
 
         <form id="email-form" novalidate>
             <div class="mb-3">
@@ -74,16 +71,9 @@
             </button>
         </div>
         <div id="step-password-sso" class="d-none">
-            <a href="/api/auth/sso/entra/login" class="auth-tile auth-tile-sm">
-                <span class="auth-tile-icon">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 21 21" aria-hidden="true">
-                        <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
-                        <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
-                        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
-                        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
-                    </svg>
-                </span>
-                <span class="auth-tile-label">Use Microsoft instead</span>
+            <a href="/api/auth/sso/login" class="auth-tile auth-tile-sm">
+                <span class="auth-tile-icon"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i></span>
+                <span class="auth-tile-label">Use @Oidc.DisplayName instead</span>
                 <i class="bi bi-chevron-right auth-tile-chevron" aria-hidden="true"></i>
             </a>
         </div>
@@ -172,11 +162,11 @@
     // SSO error params
     (function () {
         const ssoErrors = {
-            sso_failed:                 'Sign-in with Microsoft failed. Please try again.',
-            sso_missing_claims:         'Your Microsoft account did not provide the required information.',
-            sso_tenant_not_registered:  'Your Microsoft organisation is not registered with Cirrova. Contact your organisation owner.',
-            sso_no_account:             'Your Microsoft account is not linked to a Cirrova account. Ask your organisation owner to invite you first.',
-            sso_no_org:                 'Your account is not a member of any organisation.',
+            sso_failed:                 'Single sign-on failed. Please try again.',
+            sso_missing_claims:         'Your identity provider did not send the required information (subject and email).',
+            sso_email_unverified:       'Your identity provider has not verified your email address, so it cannot be linked to a Cirrova account.',
+            sso_no_account:             'No Cirrova account matches your sign-in. Ask your organisation owner to invite you first.',
+            sso_no_org:                 'Your account is not a member of the organisation.',
             account_disabled:           'Your account has been disabled. Contact your organisation owner.',
             passkey_required:           'Your organisation requires two-factor sign-in. Sign in with your passkey instead.'
         };
@@ -214,7 +204,7 @@
 
             // SSO-only account: skip the password step entirely.
             if (!data.canUsePassword && data.canUseSso) {
-                window.location.href = '/api/auth/sso/entra/login';
+                window.location.href = '/api/auth/sso/login';
                 return;
             }
 

@@ -39,13 +39,4 @@ public interface IOrganisationRepository
     Task<(byte[] Data, string MediaType)?> GetLogoAsync(Guid organisationId, CancellationToken cancellationToken = default);
     Task UpdateLogoAsync(Guid organisationId, byte[] data, string mediaType, CancellationToken cancellationToken = default);
     Task ClearLogoAsync(Guid organisationId, CancellationToken cancellationToken = default);
-
-    // SSO configuration
-    Task<OrganisationSsoConfig?> GetSsoConfigAsync(Guid organisationId, CancellationToken cancellationToken = default);
-    /// <summary>Returns the SSO config whose registered Entra tenant ID matches <paramref name="tenantId"/>.</summary>
-    Task<OrganisationSsoConfig?> GetSsoConfigByTenantIdAsync(string tenantId, CancellationToken cancellationToken = default);
-    /// <summary>Returns the first SSO config for any organisation the user is a member of.</summary>
-    Task<OrganisationSsoConfig?> GetSsoConfigForUserAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task UpsertSsoConfigAsync(OrganisationSsoConfig config, CancellationToken cancellationToken = default);
-    Task DeleteSsoConfigAsync(Guid organisationId, CancellationToken cancellationToken = default);
 }

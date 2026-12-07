@@ -17,10 +17,10 @@ public class UserRepository(CirrovaDbContext dbContext) : IUserRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Email == email.ToLowerInvariant(), cancellationToken);
 
-    public async Task<User?> GetByEntraObjectIdAsync(string entraObjectId, CancellationToken cancellationToken = default) =>
+    public async Task<User?> GetByExternalIdentityAsync(string issuer, string subject, CancellationToken cancellationToken = default) =>
         await dbContext.Users
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.EntraObjectId == entraObjectId, cancellationToken);
+            .FirstOrDefaultAsync(u => u.ExternalIssuer == issuer && u.ExternalSubject == subject, cancellationToken);
 
     public async Task<User> CreateAsync(User user, CancellationToken cancellationToken = default)
     {
@@ -50,12 +50,13 @@ public class UserRepository(CirrovaDbContext dbContext) : IUserRepository
                 s => s.SetProperty(u => u.PasswordHash, passwordHash),
                 cancellationToken);
 
-    public async Task UpdateEntraObjectIdAsync(Guid userId, string entraObjectId, CancellationToken cancellationToken = default) =>
+    public async Task<bool> LinkExternalIdentityAsync(Guid userId, string issuer, string subject, CancellationToken cancellationToken = default) =>
         await dbContext.Users
-            .Where(u => u.Id == userId)
+            .Where(u => u.Id == userId && u.ExternalSubject == null)
             .ExecuteUpdateAsync(
-                s => s.SetProperty(u => u.EntraObjectId, entraObjectId),
-                cancellationToken);
+                s => s.SetProperty(u => u.ExternalIssuer, issuer)
+                      .SetProperty(u => u.ExternalSubject, subject),
+                cancellationToken) == 1;
 
     public async Task<IReadOnlyList<ApiKey>> GetApiKeysAsync(Guid userId, CancellationToken cancellationToken = default) =>
         await dbContext.ApiKeys

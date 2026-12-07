@@ -6,12 +6,16 @@ public interface IUserRepository
 {
     Task<User?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<User?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
-    Task<User?> GetByEntraObjectIdAsync(string entraObjectId, CancellationToken cancellationToken = default);
+    Task<User?> GetByExternalIdentityAsync(string issuer, string subject, CancellationToken cancellationToken = default);
     Task<User> CreateAsync(User user, CancellationToken cancellationToken = default);
     Task UpdateLastLoginAsync(Guid userId, CancellationToken cancellationToken = default);
     Task UpdateDisplayNameAsync(Guid userId, string displayName, CancellationToken cancellationToken = default);
     Task UpdatePasswordHashAsync(Guid userId, string passwordHash, CancellationToken cancellationToken = default);
-    Task UpdateEntraObjectIdAsync(Guid userId, string entraObjectId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Links an SSO identity to an account that has none yet. Returns false, changing nothing,
+    /// if the account is already linked.
+    /// </summary>
+    Task<bool> LinkExternalIdentityAsync(Guid userId, string issuer, string subject, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ApiKey>> GetApiKeysAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<ApiKey?> GetApiKeyByHashAsync(string keyHash, CancellationToken cancellationToken = default);
     Task<ApiKey> CreateApiKeyAsync(ApiKey key, CancellationToken cancellationToken = default);

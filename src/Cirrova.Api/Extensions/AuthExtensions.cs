@@ -59,15 +59,14 @@ public static class AuthExtensions
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 options.ExpireTimeSpan = TimeSpan.FromMinutes(10);
             })
-            .AddOpenIdConnect("Entra", _ => { });
+            .AddOpenIdConnect(OidcConfiguration.SchemeName, _ => { });
 
-        // Register as IConfigureOptions<T> (the base interface) so OptionsFactory<T> picks it
-        // up when resolving IEnumerable<IConfigureOptions<T>>. OptionsFactory then checks
-        // "is IConfigureNamedOptions<T>" at runtime and calls Configure(name, options), which
-        // is what we need for the named "Entra" scheme.
-        // SsoOptionsConfigurator reads the platform-level Entra app config from appsettings /
-        // Key Vault (Cirrova:Entra:ClientId, Entra:ClientSecret). No per-org credentials needed.
-        services.AddSingleton<IConfigureOptions<OpenIdConnectOptions>, SsoOptionsConfigurator>();
+        // Install-wide OpenID Connect SSO (Cirrova:Oidc). Registered as IConfigureOptions<T>
+        // (the base interface) so OptionsFactory<T> picks it up; it then calls
+        // Configure(name, options) for the named scheme because the configurator implements
+        // IConfigureNamedOptions<T>.
+        services.AddSingleton(OidcConfiguration.FromConfiguration(configuration));
+        services.AddSingleton<IConfigureOptions<OpenIdConnectOptions>, OidcOptionsConfigurator>();
 
         services.AddAuthorization(options =>
         {

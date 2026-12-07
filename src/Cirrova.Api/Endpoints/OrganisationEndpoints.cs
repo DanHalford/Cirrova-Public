@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Cirrova.Api.Auth;
 using Cirrova.Api.Mapping;
 using Cirrova.Api.Models.Requests;
 using Cirrova.Core.Interfaces;
@@ -177,8 +178,13 @@ public static class OrganisationEndpoints
             IEmailService? emailService,
             IPlatformSettingsRepository platformSettingsRepo,
             HttpContext httpContext,
+            OidcConfiguration oidc,
             CancellationToken ct) =>
         {
+            // An SSO-only account has no password, so it could never sign in without SSO.
+            if (body.SsoOnly && !oidc.IsEnabled)
+                return Results.BadRequest(new { error = "Single sign-on is not configured, so SSO-only accounts cannot be created." });
+
             // Org owners and tenancy admins can invite within their org.
             var callerMembership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
             if (callerMembership is null) return Results.Forbid();
@@ -592,76 +598,6 @@ public static class OrganisationEndpoints
         })
         .WithName("GetUserTenancyAccess")
         .WithSummary("Get a user's tenancy access within an organisation");
-
-        // GET /api/organisations/{id}/sso
-        group.MapGet("/{id:guid}/sso", async (
-            Guid id,
-            IOrganisationRepository orgRepo,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-            if (membership is null || !membership.IsOwner) return Results.Forbid();
-
-            var config = await orgRepo.GetSsoConfigAsync(id, ct);
-            return Results.Ok(new
-            {
-                isConfigured = config is not null,
-                tenantId     = config?.EntraTenantId,
-                updatedAt    = config?.UpdatedAt
-            });
-        })
-        .WithName("GetSsoConfig")
-        .WithSummary("Get the Entra ID SSO configuration for an organisation");
-
-        // PUT /api/organisations/{id}/sso
-        group.MapPut("/{id:guid}/sso", async (
-            Guid id,
-            UpdateSsoConfigRequest body,
-            IOrganisationRepository orgRepo,
-            IAuditLogger auditLogger,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-            if (membership is null || !membership.IsOwner) return Results.Forbid();
-
-            var org = await orgRepo.GetByIdAsync(id, ct);
-            if (org is null) return Results.NotFound();
-
-            if (string.IsNullOrWhiteSpace(body.TenantId))
-                return Results.BadRequest(new { error = "TenantId is required." });
-
-            await orgRepo.UpsertSsoConfigAsync(new OrganisationSsoConfig
-            {
-                OrganisationId = id,
-                EntraTenantId  = body.TenantId.Trim(),
-                UpdatedAt      = DateTime.UtcNow
-            }, ct);
-
-            auditLogger.OrganisationSsoConfigChanged(id, "Upserted", currentUser.UserId);
-            return Results.NoContent();
-        })
-        .WithName("UpdateSsoConfig")
-        .WithSummary("Save or replace the Entra ID SSO configuration for an organisation");
-
-        // DELETE /api/organisations/{id}/sso
-        group.MapDelete("/{id:guid}/sso", async (
-            Guid id,
-            IOrganisationRepository orgRepo,
-            IAuditLogger auditLogger,
-            ICurrentUser currentUser,
-            CancellationToken ct) =>
-        {
-            var membership = await orgRepo.GetMembershipAsync(currentUser.UserId, id, ct);
-            if (membership is null || !membership.IsOwner) return Results.Forbid();
-
-            await orgRepo.DeleteSsoConfigAsync(id, ct);
-            auditLogger.OrganisationSsoConfigChanged(id, "Deleted", currentUser.UserId);
-            return Results.NoContent();
-        })
-        .WithName("DeleteSsoConfig")
-        .WithSummary("Remove Entra ID SSO configuration from an organisation");
 
         // DELETE /api/organisations/{id}/tenancies/{tenancyId}/access/{userId}
         group.MapDelete("/{id:guid}/tenancies/{tenancyId:guid}/access/{userId:guid}", async (

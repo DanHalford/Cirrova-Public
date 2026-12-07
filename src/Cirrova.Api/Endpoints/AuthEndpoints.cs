@@ -90,15 +90,11 @@ public static class AuthEndpoints
         group.MapPost("/identify", async (
             IdentifyRequest body,
             IUserRepository userRepo,
-            IOrganisationRepository orgRepo,
-            IConfiguration configuration,
+            OidcConfiguration oidc,
             CancellationToken ct) =>
         {
             if (string.IsNullOrWhiteSpace(body.Email))
                 return Results.Ok(new { canUsePassword = true, canUseSso = false });
-
-            // SSO requires the platform Entra app to be configured in settings.
-            var platformEntraConfigured = !string.IsNullOrWhiteSpace(configuration["Cirrova:Entra:ClientId"]);
 
             var user = await userRepo.GetByEmailAsync(body.Email.Trim().ToLowerInvariant(), ct);
 
@@ -106,10 +102,7 @@ public static class AuthEndpoints
                 return Results.Ok(new { canUsePassword = true, canUseSso = false });
 
             var canUsePassword = user.PasswordHash is not null;
-            // SSO is available when the platform is configured and the user's org has
-            // registered an Entra tenant ID.
-            var canUseSso = platformEntraConfigured &&
-                            await orgRepo.GetSsoConfigForUserAsync(user.Id, ct) is not null;
+            var canUseSso = oidc.IsEnabled;
 
             return Results.Ok(new { canUsePassword, canUseSso });
         })
@@ -419,107 +412,92 @@ public static class AuthEndpoints
         .RequireAuthorization();
 
         // GET /api/auth/sso/status
-        group.MapGet("/sso/status", (IConfiguration configuration) =>
-        {
-            var clientId    = configuration["Cirrova:Entra:ClientId"];
-            var entraEnabled = !string.IsNullOrWhiteSpace(clientId);
-            // clientId is the OAuth client identifier — not a secret — and is needed by org
-            // admins to construct the admin-consent URL for their Entra tenant.
-            // appUrl is included so the frontend can append redirect_uri to the consent URL,
-            // ensuring the post-consent redirect returns to the correct host (e.g. localhost in dev).
-            var appUrl = configuration["Cirrova:Platform:AppUrl"]?.TrimEnd('/');
-            return Results.Ok(new { entraEnabled, clientId = entraEnabled ? clientId : null, appUrl });
-        })
+        // Whether install-wide OpenID Connect SSO is configured, and the sign-in button label.
+        group.MapGet("/sso/status", (OidcConfiguration oidc) =>
+            Results.Ok(new { enabled = oidc.IsEnabled, displayName = oidc.IsEnabled ? oidc.DisplayName : null }))
         .WithName("SsoStatus")
-        .WithSummary("Returns whether the platform Entra ID SSO app is configured");
+        .WithSummary("Returns whether OpenID Connect single sign-on is configured")
+        .AllowAnonymous();
 
-        // GET /api/auth/sso/entra/login
-        group.MapGet("/sso/entra/login", (HttpContext httpContext, IConfiguration configuration) =>
+        // GET /api/auth/sso/login
+        group.MapGet("/sso/login", (OidcConfiguration oidc) =>
         {
-            if (string.IsNullOrWhiteSpace(configuration["Cirrova:Entra:ClientId"]))
+            if (!oidc.IsEnabled)
                 return Results.NotFound();
 
-            var props = new AuthenticationProperties
-            {
-                RedirectUri = "/api/auth/sso/entra/finalize"
-            };
-            return Results.Challenge(props, ["Entra"]);
+            var props = new AuthenticationProperties { RedirectUri = "/api/auth/sso/finalize" };
+            return Results.Challenge(props, [OidcConfiguration.SchemeName]);
         })
-        .WithName("EntraSsoLogin")
-        .WithSummary("Initiate Entra ID SSO login");
+        .WithName("SsoLogin")
+        .WithSummary("Start single sign-on with the configured OpenID Connect provider")
+        .AllowAnonymous();
 
-        // GET /api/auth/sso/entra/finalize
-        group.MapGet("/sso/entra/finalize", async (
+        // GET /api/auth/sso/finalize
+        // The OIDC handler redirects here after validating the provider's response (issuer,
+        // signature, nonce, PKCE). Maps the provider identity to an existing member: by the
+        // linked issuer + subject, or on first sign-in by verified email. Never creates users.
+        group.MapGet("/sso/finalize", async (
             HttpContext httpContext,
+            OidcConfiguration oidc,
             IUserRepository userRepo,
-            IOrganisationRepository orgRepo,
             IAuditLogger auditLogger,
             SignInService signIn,
             CancellationToken ct) =>
         {
+            if (!oidc.IsEnabled)
+                return Results.NotFound();
+
             var result = await httpContext.AuthenticateAsync("SsoCookie");
-            if (!result.Succeeded)
+            await httpContext.SignOutAsync("SsoCookie");
+            if (!result.Succeeded || result.Principal is null)
                 return Results.Redirect("/login?error=sso_failed");
 
-            var claims = result.Principal!.Claims.ToList();
-            var oid = claims.FirstOrDefault(c => c.Type is "oid" or "http://schemas.microsoft.com/identity/claims/objectidentifier")?.Value;
-            var email = claims.FirstOrDefault(c => c.Type is "email" or "preferred_username" or "upn")?.Value;
-            var tid = claims.FirstOrDefault(c => c.Type is "tid" or "http://schemas.microsoft.com/identity/claims/tenantid")?.Value;
-            var name = claims.FirstOrDefault(c => c.Type is "name" or "displayname")?.Value;
+            var principal = result.Principal;
+            var subject = principal.FindFirstValue("sub");
+            var issuer  = principal.FindFirstValue("iss");
+            var email   = principal.FindFirstValue(oidc.EmailClaim)?.Trim().ToLowerInvariant();
 
-            if (string.IsNullOrWhiteSpace(oid) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(tid))
-            {
-                await httpContext.SignOutAsync("SsoCookie");
+            if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(issuer))
                 return Results.Redirect("/login?error=sso_missing_claims");
-            }
 
-            // Map the authenticating Entra tenant to a Cirrova organisation.
-            var ssoConfig = await orgRepo.GetSsoConfigByTenantIdAsync(tid, ct);
-            if (ssoConfig is null)
-            {
-                await httpContext.SignOutAsync("SsoCookie");
-                return Results.Redirect("/login?error=sso_tenant_not_registered");
-            }
-
-            var user = await userRepo.GetByEntraObjectIdAsync(oid, ct);
+            var user = await userRepo.GetByExternalIdentityAsync(issuer, subject, ct);
 
             if (user is null)
             {
+                // First SSO sign-in: link to the invited account with the same email address.
+                if (string.IsNullOrWhiteSpace(email))
+                    return Results.Redirect("/login?error=sso_missing_claims");
+
+                var emailVerified = principal.FindFirstValue("email_verified");
+                var verified = string.Equals(emailVerified, "true", StringComparison.OrdinalIgnoreCase);
+                if (!verified && (oidc.RequireVerifiedEmail ||
+                                  string.Equals(emailVerified, "false", StringComparison.OrdinalIgnoreCase)))
+                {
+                    auditLogger.UserLoginFailed(email, "SSO: provider did not verify the email address");
+                    return Results.Redirect("/login?error=sso_email_unverified");
+                }
+
                 user = await userRepo.GetByEmailAsync(email, ct);
-                if (user is not null)
-                    await userRepo.UpdateEntraObjectIdAsync(user.Id, oid, ct);
-            }
+                if (user is null)
+                {
+                    auditLogger.UserLoginFailed(email, "SSO: no matching account");
+                    return Results.Redirect("/login?error=sso_no_account");
+                }
 
-            if (user is null)
-            {
-                auditLogger.UserLoginFailed(email, "SSO: no matching account");
-                await httpContext.SignOutAsync("SsoCookie");
-                return Results.Redirect("/login?error=sso_no_account");
+                // An account already linked to a different identity is never re-linked by email.
+                if (!await userRepo.LinkExternalIdentityAsync(user.Id, issuer, subject, ct))
+                {
+                    auditLogger.UserLoginFailed(email, "SSO: account is linked to a different identity");
+                    return Results.Redirect("/login?error=sso_no_account");
+                }
             }
 
             if (user.IsDisabled)
             {
-                auditLogger.UserLoginFailed(email, "Account disabled");
-                await httpContext.SignOutAsync("SsoCookie");
+                auditLogger.UserLoginFailed(user.Email, "Account disabled");
                 return Results.Redirect("/login?error=account_disabled");
             }
 
-            var allMemberships = await orgRepo.GetMembershipsForUserAsync(user.Id, ct);
-
-            // Verify the user is a member of the org that registered this Entra tenant.
-            // This is a security check — SSO via tenant X only authenticates you if you
-            // belong to the org that registered tenant X.
-            if (!allMemberships.Any(m => m.OrganisationId == ssoConfig.OrganisationId))
-            {
-                auditLogger.UserLoginFailed(email, "SSO: no organisation membership");
-                await httpContext.SignOutAsync("SsoCookie");
-                return Results.Redirect("/login?error=sso_no_org");
-            }
-
-            await httpContext.SignOutAsync("SsoCookie");
-
-            // Consistent with password login: if the user belongs to multiple orgs,
-            // send them to the org selection screen regardless of how they authenticated.
             var outcome = await signIn.CompleteAsync(user, SignInMethods.Sso, ct);
             if (outcome.Response is not { } authResponse)
                 return Results.Redirect("/login?error=sso_no_org");
@@ -538,8 +516,9 @@ public static class AuthEndpoints
 
             return Results.Redirect("/sso-complete");
         })
-        .WithName("EntraSsoFinalize")
-        .WithSummary("Finalize Entra ID SSO — called by OIDC middleware after sign-in");
+        .WithName("SsoFinalize")
+        .WithSummary("Complete single sign-on after the OpenID Connect provider redirects back")
+        .AllowAnonymous();
 
         // POST /api/auth/forgot-password
         group.MapPost("/forgot-password", async (

@@ -60,7 +60,7 @@ public static class PasskeyEndpoints
             var user = await userRepo.GetByIdAsync(currentUser.UserId, ct);
             if (user is null) return Results.NotFound();
 
-            // Entra users get passkeys through Entra itself; Cirrova passkeys are for local accounts.
+            // SSO-only users get passkeys through their identity provider; Cirrova passkeys are for local accounts.
             if (user.PasswordHash is null)
                 return Results.BadRequest(new { error = "Passkeys are only available for local (password-based) accounts." });
 
