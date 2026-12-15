@@ -29,7 +29,7 @@ Cirrova needs only PostgreSQL. TimescaleDB is recommended for metrics and logs; 
 
 ## About this project
 
-Cirrova began as a commercial SaaS. This open-source build is self-hosted: one organisation per install, monitoring any number of Azure tenants, with every feature available and no licence enforcement.
+Cirrova was originally developed as a subscription-based SaaS platform. That model has since been discontinued, and the hosted service retired. This open-source build is self-hosted: one organisation per install, monitoring any number of Azure tenants, with every feature available and no licence enforcement.
 
 ## Building from source
 
@@ -63,6 +63,16 @@ To set up single sign-on, see [docs/SingleSignOn.md](docs/SingleSignOn.md).
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Independent project
+
+Cirrova is an independently developed and maintained open-source software project.
+
+Development and maintenance are undertaken in a personal capacity. The project is not affiliated with, sponsored by or endorsed by any current or former employer of its maintainers.
+
+Cirrova does not offer commercial hosting, managed services, paid support, implementation or consultancy services. Community support is available through [GitHub](https://github.com/DanHalford/Cirrova-Public/issues).
+
+Individuals, organisations and managed service providers are welcome to deploy, modify and integrate Cirrova into their own environments and commercial service offerings in accordance with the Apache License 2.0.
 
 ## Licence
 
